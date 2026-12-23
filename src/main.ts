@@ -2,10 +2,14 @@ import './style.css'
 
 type Role = 'tenant' | 'owner'
 type Language = 'EN' | 'GR'
+type DemoPerson = 'me' | 'roommate'
 type Gender = 'Man' | 'Woman' | 'Other'
 type ShowMe = 'Everyone' | 'Women' | 'Men'
 type Bill = { id: string; name: string; amount: number }
 type Cleaning = { turn: 'you' | 'match'; task: string; due: string }
+type ChatMessage = { text: string; sender: 'me' | 'them' | 'tenant' | 'owner'; senderName?: string }
+type Chore = { id: number; title: string; assignee: 'me' | 'roommate'; days: string[]; done: boolean }
+type RoommateChoice = { personId: number; status: 'waiting' | 'accepted' | 'declined'; initiator: 'me' | 'roommate' }
 type Profile = {
   photo?: string
   name: string
@@ -36,7 +40,45 @@ type Home = {
   photo: string
   owner: string
   custom?: boolean
+  rented?: boolean
+  createdAt?: number
+  commissionCharged?: boolean
 }
+
+type LocationItem = { city: string; area: string }
+
+const locationList: LocationItem[] = [
+  { city: 'Athens', area: 'Pangrati' }, { city: 'Athens', area: 'Exarcheia' },
+  { city: 'Athens', area: 'Kypseli' }, { city: 'Athens', area: 'Ampelokipi' },
+  { city: 'Athens', area: 'Koukaki' }, { city: 'Athens', area: 'Kolonaki' },
+  { city: 'Athens', area: 'Neos Kosmos' }, { city: 'Athens', area: 'Gazi' },
+  { city: 'Athens', area: 'Metaxourgeio' }, { city: 'Athens', area: 'Psyrri' },
+  { city: 'Athens', area: 'Petralona' }, { city: 'Athens', area: 'Zografou' },
+  { city: 'Athens', area: 'Kallithea' }, { city: 'Athens', area: 'Ilisia' },
+  { city: 'Athens', area: 'Victoria' }, { city: 'Athens', area: 'Sepolia' },
+  { city: 'Thessaloniki', area: 'Centre' }, { city: 'Thessaloniki', area: 'Toumba' },
+  { city: 'Thessaloniki', area: 'Ano Poli' }, { city: 'Thessaloniki', area: 'Ladadika' },
+  { city: 'Thessaloniki', area: 'Kalamaria' }, { city: 'Thessaloniki', area: 'Charilaou' },
+  { city: 'Thessaloniki', area: 'Evosmos' }, { city: 'Thessaloniki', area: 'Neapoli' },
+  { city: 'Thessaloniki', area: 'Pylaia' }, { city: 'Thessaloniki', area: 'Vardaris' },
+  { city: 'Piraeus', area: 'Pasalimani' }, { city: 'Piraeus', area: 'Kastella' },
+  { city: 'Piraeus', area: 'Nea Erythraia' }, { city: 'Patras', area: 'Centre' },
+  { city: 'Patras', area: 'Rio' }, { city: 'Larissa', area: 'Centre' },
+  { city: 'Volos', area: 'Centre' }, { city: 'Heraklion', area: 'Centre' },
+  { city: 'Chania', area: 'Old Town' }, { city: 'Rhodes', area: 'Rhodes Town' },
+  { city: 'Mykonos', area: 'Chora' }, { city: 'Santorini', area: 'Fira' },
+  { city: 'Santorini', area: 'Oia' }, { city: 'Corfu', area: 'Corfu Town' },
+  { city: 'Crete', area: 'Heraklion' }, { city: 'Crete', area: 'Chania' },
+  { city: 'Crete', area: 'Rethymno' }, { city: 'Chalkida', area: 'Centre' },
+  { city: 'Kavala', area: 'Centre' }, { city: 'Ioannina', area: 'Centre' },
+  { city: 'Kalamata', area: 'Centre' }, { city: 'Serres', area: 'Centre' },
+  { city: 'Trikala', area: 'Centre' }, { city: 'Xanthi', area: 'Centre' },
+  { city: 'Komotini', area: 'Centre' }, { city: 'Alexandroupoli', area: 'Centre' },
+  { city: 'Katerini', area: 'Centre' }, { city: 'Lamia', area: 'Centre' },
+  { city: 'Agrinio', area: 'Centre' }, { city: 'Nafplio', area: 'Old Town' },
+  { city: 'Pylos', area: 'Centre' }, { city: 'Kos', area: 'Kos Town' },
+  { city: 'Zakynthos', area: 'Zakynthos Town' }, { city: 'Naxos', area: 'Chora' },
+]
 
 const defaultProfile: Profile = {
   photo: '', name: '', email: '', phone: '', age: 18, city: 'Athens', budget: 450, interests: '',
@@ -79,18 +121,18 @@ const sampleHomes: Home[] = [
 ]
 
 const state = {
-  signedIn: false,
+  signedIn: load<boolean>('roomie-signed-in', false),
   profileComplete: load<boolean>('roomie-profile-complete', false),
   role: load<Role>('roomie-role', 'tenant'),
   planChoice: load<'trial' | 'tenant-monthly' | 'owner-monthly' | null>('roomie-plan-choice', null),
   ownerTab: 'profile',
   language: load<Language>('roomie-language', 'EN'),
   tab: 'profile',
-  profile: { ...defaultProfile },
+  profile: load<Profile>('roomie-profile', { ...defaultProfile }),
   showMe: load<ShowMe>('roomie-show-me', 'Everyone'),
-  liked: [] as number[],
-  passed: [] as number[],
-  matches: [] as number[],
+  liked: load<number[]>('roomie-liked', []),
+  passed: load<number[]>('roomie-passed', []),
+  matches: load<number[]>('roomie-matches', []),
   savedHomes: load<number[]>('roomie-saved-homes', []),
   chosenHome: load<number | null>('roomie-chosen-home', null),
   tenantPremium: load<boolean>('roomie-tenant-premium', false),
@@ -98,7 +140,15 @@ const state = {
   trialStart: load<string>('roomie-trial-start', new Date().toISOString()),
   trialUsed: load<boolean>('roomie-trial-used', false),
   trialEndedDemo: load<boolean>('roomie-trial-ended-demo', false),
-  chats: load<Record<number, string[]>>('roomie-chats', {}),
+  chats: load<Record<number, ChatMessage[]>>('roomie-chats', {}),
+  ownerChats: load<Record<number, ChatMessage[]>>('roomie-owner-chats', {}),
+  ownerChatSamples: true,
+  roommateChoice: load<RoommateChoice | null>('roomie-roommate-choice', null),
+  chores: load<Chore[]>('roomie-chores', []),
+  homeAgreement: load<Record<string, number | null>>('roomie-home-agreement', { me: null, roommate: null }),
+  depositPaidBy: load<string[]>('roomie-deposit-paid-by', []),
+  sharedDeposit: load<number | null>('roomie-shared-deposit', null),
+  demoPerson: load<DemoPerson>('roomie-demo-person', 'me') === 'roommate' ? 'roommate' as DemoPerson : 'me' as DemoPerson,
   groceries: load<{ name: string; done: boolean }[]>('roomie-groceries', [
     { name: 'Milk', done: true }, { name: 'Pasta', done: false }, { name: 'Coffee', done: false },
   ]),
@@ -116,6 +166,11 @@ const state = {
   depositPaid: load<boolean>('roomie-deposit-paid', false),
   editingHomeId: null as number | null,
   locationSearch: '',
+  locations: load<LocationItem[]>('roomie-locations', locationList),
+  paymentHistory: load<{ id: string; homeId: number; amount: number; commission: number; ownerKeeps: number; date: string }[]>('roomie-payment-history', []),
+  ownerListingFilters: { city: 'All', area: 'All', maxPrice: 1000, bedrooms: 'All', sort: 'newest' } as {
+    city: string; area: string; maxPrice: number; bedrooms: string; sort: string
+  },
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -136,12 +191,283 @@ function save() {
     'roomie-cleaning': state.cleaning,
     'roomie-custom-homes': state.customHomes, 'roomie-tenant-rented': state.tenantRented,
     'roomie-owner-rented': state.ownerRented, 'roomie-deposit-paid': state.depositPaid,
+    'roomie-locations': state.locations, 'roomie-payment-history': state.paymentHistory,
+    'roomie-owner-chats': state.ownerChats, 'roomie-roommate-choice': state.roommateChoice,
+    'roomie-chores': state.chores, 'roomie-home-agreement': state.homeAgreement,
+    'roomie-deposit-paid-by': state.depositPaidBy, 'roomie-demo-person': state.demoPerson,
+    'roomie-shared-deposit': state.sharedDeposit,
   }
   Object.entries(entries).forEach(([key, value]) => localStorage.setItem(key, JSON.stringify(value)))
 }
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char] || char))
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/σ/g, 'ς').replace(/ς/g, 'σ')
+}
+
+const locationGreekNames: Record<string,string> = {
+  Athens: 'Αθήνα', Thessaloniki: 'Θεσσαλονίκη', Piraeus: 'Πειραιάς', Patras: 'Πάτρα',
+  Larissa: 'Λάρισα', Volos: 'Βόλος', Heraklion: 'Ηράκλειο', Chania: 'Χανιά',
+  Rhodes: 'Ρόδος', Mykonos: 'Μύκονος', Santorini: 'Σαντορίνη', Corfu: 'Κέρκυρα',
+  Crete: 'Κρήτη', Chalkida: 'Χαλκίδα', Kavala: 'Καβάλα', Ioannina: 'Ιωάννινα',
+  Kalamata: 'Καλαμάτα', Serres: 'Σέρρες', Trikala: 'Τρίκαλα', Xanthi: 'Ξάνθη',
+  Komotini: 'Κομοτηνή', Alexandroupoli: 'Αλεξανδρούπολη', Katerini: 'Κατερίνη',
+  Lamia: 'Λαμία', Agrinio: 'Αγρίνιο', Nafplio: 'Ναύπλιο', Pylos: 'Πύλος',
+  Kos: 'Κως', Zakynthos: 'Ζάκυνθος', Naxos: 'Νάξος',
+  Pangrati: 'Παγκράτι', Exarcheia: 'Εξάρχεια', Kypseli: 'Κυψέλη', Ampelokipi: 'Αμπελόκηποι',
+  Koukaki: 'Κουκάκι', Kolonaki: 'Κολωνάκι', 'Neos Kosmos': 'Νέος Κόσμος', Gazi: 'Γκάζι',
+  Metaxourgeio: 'Μεταξουργείο', Psyrri: 'Ψυρρή', Petralona: 'Πετράλωνα', Zografou: 'Ζωγράφου',
+  Kallithea: 'Καλλιθέα', Ilisia: 'Ιλίσια', Victoria: 'Βικτώρια', Sepolia: 'Σεπόλια',
+  Centre: 'Κέντρο', Toumba: 'Τούμπα', 'Ano Poli': 'Άνω Πόλη', Ladadika: 'Λαδάδικα',
+  Kalamaria: 'Καλαμαριά', Charilaou: 'Χαριλάου', Evosmos: 'Εύοσμος', Neapoli: 'Νεάπολη',
+  Pylaia: 'Πυλαία', Vardaris: 'Βαρδάρης', Pasalimani: 'Πασαλιμανί', Kastella: 'Καστέλλα',
+  'Nea Erythraia': 'Νέα Ερυθραία', Rio: 'Ρίο', 'Old Town': 'Παλιά Πόλη',
+  'Rhodes Town': 'Πόλη της Ρόδου', Chora: 'Χώρα', Fira: 'Φηρά', Oia: 'Οία',
+  'Corfu Town': 'Πόλη της Κέρκυρας', Rethymno: 'Ρέθυμνο', 'Kos Town': 'Πόλη της Κω',
+  'Zakynthos Town': 'Πόλη της Ζακύνθου',
+}
+
+function locationLabel(value: string) {
+  return state.language === 'GR' ? (locationGreekNames[value] || value) : value
+}
+
+const greekUiText: Record<string, string> = {
+  Profile: 'Προφίλ', Discover: 'Ανακάλυψε', Matches: 'Τα match μου', Homes: 'Σπίτια',
+  'My Home': 'Το σπίτι μου', Welcome: 'Καλώς ήρθες', 'Continue': 'Συνέχεια', 'Create your profile': 'Δημιούργησε το προφίλ σου',
+  'Full name': 'Ονοματεπώνυμο', 'Your name': 'Το όνομά σου', Age: 'Ηλικία', Gender: 'Φύλο',
+  Woman: 'Γυναίκα', Man: 'Άντρας', Other: 'Άλλο', Everyone: 'Όλοι', Women: 'Γυναίκες', Men: 'Άντρες',
+  Smoking: 'Κάπνισμα', Smoker: 'Καπνιστής/ρια', 'Non-smoker': 'Δεν καπνίζω',
+  Pets: 'Κατοικίδια', 'No pets': 'Χωρίς κατοικίδια', 'Pet-friendly': 'Δέχομαι κατοικίδια',
+  Schedule: 'Ωράριο', 'Early bird': 'Πρωινός τύπος', 'Night owl': 'Ξενυχτάω',
+  Cleanliness: 'Καθαριότητα', 'Very relaxed': 'Πολύ χαλαρός/ή', Relaxed: 'Χαλαρός/ή', Balanced: 'Ισορροπημένος/η', Tidy: 'Τακτικός/ή', 'Very tidy': 'Πολύ τακτικός/ή',
+  'Monthly budget (€)': 'Μηνιαίο ποσό (€)', 'Maximum rent (€)': 'Μέγιστο ενοίκιο (€)',
+  'Desired bedrooms': 'Υπνοδωμάτια που θέλεις', Interests: 'Ενδιαφέροντα', 'Save profile': 'Αποθήκευση προφίλ',
+  'Show me': 'Θέλω να βλέπω', 'Preferred home area': 'Περιοχή που προτιμάς', 'Search city or location': 'Αναζήτησε πόλη ή περιοχή',
+  Pass: 'Προσπέραση', 'No matches yet': 'Δεν έχεις ακόμα match', 'Like roommates who fit your profile.': 'Κάνε like σε άτομα που σου ταιριάζουν.',
+  'Discover roommates': 'Ανακάλυψε συγκατοίκους', 'No homes found': 'Δεν βρέθηκαν σπίτια',
+  'Verified listing': 'Ελεγμένη αγγελία', Selected: 'Επιλέχθηκε', 'Choose together': 'Επιλογή μαζί',
+  'Choose as my roommate': 'Διάλεξε για συγκάτοικο', Accept: 'Αποδοχή', Decline: 'Απόρριψη', Cancel: 'Ακύρωση',
+  'Your shared page starts here': 'Η κοινή σας σελίδα ξεκινά εδώ', 'Browse homes': 'Δες σπίτια',
+  'Living together in': 'Μένετε μαζί στην περιοχή', 'Chat with owner': 'Μίλα με τον ιδιοκτήτη',
+  Bills: 'Λογαριασμοί', Groceries: 'Ψώνια', Cleaning: 'Καθαριότητα',
+  'Monthly split': 'Μηνιαίος επιμερισμός', 'Shared equally': 'Μοιράζεται εξίσου',
+  'Mark paid': 'Σήμανση ως πληρωμένο', 'Bill name': 'Όνομα λογαριασμού', Add: 'Προσθήκη',
+  'Shared list': 'Κοινή λίστα', 'Add an item': 'Πρόσθεσε κάτι', Chore: 'Δουλειά',
+  'Add chore': 'Πρόσθεσε δουλειά', 'House chores': 'Οικιακές δουλειές',
+  'No chores yet. Add the first one below.': 'Δεν υπάρχουν δουλειές ακόμα. Πρόσθεσε την πρώτη παρακάτω.',
+  'My profile': 'Το προφίλ μου', 'Log out': 'Αποσύνδεση', Subscribe: 'Εγγραφή',
+  Subscribed: 'Ενεργή συνδρομή', 'Start a free trial': 'Ξεκίνα δωρεάν δοκιμή',
+  'Start free trial': 'Ξεκίνα δωρεάν δοκιμή', 'Free trial': 'Δωρεάν δοκιμή',
+  'Your free trial has ended': 'Η δωρεάν δοκιμή σου έληξε', 'All paid features unlocked': 'Όλες οι επί πληρωμή λειτουργίες είναι διαθέσιμες',
+  'End trial (demo)': 'Λήξη δοκιμής', '7 days · no card': '7 ημέρες · χωρίς κάρτα',
+  'Payment': 'Πληρωμή', 'Payment successful!': 'Η πληρωμή ολοκληρώθηκε!', Done: 'Έγινε',
+  'Pay now': 'Πλήρωσε τώρα', 'Pay my part': 'Πλήρωσε το μερίδιό σου', 'Full deposit': 'Συνολική εγγύηση',
+  'Your part': 'Το μερίδιό σου', 'Confirm demo payment': 'Επιβεβαίωση δοκιμαστικής πληρωμής',
+  'Card number': 'Αριθμός κάρτας', 'Name on card': 'Ονοματεπώνυμο στην κάρτα', Expiry: 'Λήξη', CVV: 'Κωδικός CVV',
+  'Demo only — card details are not saved or sent.': 'Μόνο για δοκιμή — τα στοιχεία της κάρτας δεν αποθηκεύονται ούτε αποστέλλονται.',
+  'Your details': 'Τα στοιχεία σου', 'Phone number': 'Τηλέφωνο', 'Start': 'Έναρξη',
+  'Add a home choice': 'Πρόσθεσε σπίτι', 'Edit home choice': 'Επεξεργασία σπιτιού',
+  'Home owner profile': 'Προφίλ ιδιοκτήτη', 'Home owner': 'Ιδιοκτήτης σπιτιού',
+  'Profile details': 'Στοιχεία προφίλ', 'Save home': 'Αποθήκευση σπιτιού', 'Add home': 'Προσθήκη σπιτιού',
+  'Your homes': 'Τα σπίτια σου', 'No owner listings yet.': 'Δεν έχεις προσθέσει ακόμα αγγελίες.',
+  Bedrooms: 'Υπνοδωμάτια', 'Monthly rent (€)': 'Μηνιαίο ενοίκιο (€)', 'Deposit (€)': 'Εγγύηση (€)',
+  'Area / neighbourhood': 'Περιοχή / γειτονιά', 'e.g. Ampelokipi': 'π.χ. Αμπελόκηποι',
+  'No deals yet': 'Δεν υπάρχουν ακόμα συμφωνίες', 'Add a home to start a deal.': 'Πρόσθεσε σπίτι για να ξεκινήσεις μια συμφωνία.',
+  'Payment history': 'Ιστορικό πληρωμών', Commission: 'Προμήθεια',
+  'Messages': 'Μηνύματα', 'Notifications': 'Ειδοποιήσεις', Deals: 'Συμφωνίες',
+  'New interest': 'Νέο ενδιαφέρον', 'Viewing request': 'Αίτημα επίσκεψης',
+  'Listing owner': 'Ιδιοκτήτης αγγελίας', 'Write a message': 'Γράψε ένα μήνυμα',
+  Send: 'Αποστολή', 'Say hello': 'Στείλε έναν χαιρετισμό', 'Keep discovering': 'Συνέχισε την αναζήτηση',
+  'It’s a match!': 'Ταιριάξατε!', 'You and': 'Εσύ και', 'liked each other.': 'κάνατε like ο ένας στον άλλο.',
+  'Like sent': 'Το like στάλθηκε', 'Next person': 'Επόμενο άτομο', 'received your like.': 'έλαβε το like σου.',
+  'Rented': 'Ενοικιάστηκε', 'Your listing': 'Η αγγελία σου', 'Average rent': 'Μέσο ενοίκιο',
+  City: 'Πόλη', Area: 'Περιοχή', 'Add manually': 'Πρόσθεσε χειροκίνητα',
+  All: 'Όλα', 'All cities': 'Όλες οι πόλεις', 'All areas': 'Όλες οι περιοχές',
+  'Maximum rent': 'Μέγιστο ενοίκιο', Sort: 'Ταξινόμηση', Newest: 'Νεότερα',
+  'Lowest price': 'Χαμηλότερη τιμή', 'Highest price': 'Υψηλότερη τιμή',
+  'No more roommates. Change your filters.': 'Δεν υπάρχουν άλλα άτομα. Άλλαξε τα φίλτρα.',
+  'No roommates in this location': 'Δεν υπάρχουν συγκάτοικοι σε αυτή την περιοχή',
+  'Try another location or view everyone.': 'Δοκίμασε άλλη περιοχή ή δες όλους.',
+  'Show all locations': 'Εμφάνιση όλων των περιοχών', 'Add this location': 'Πρόσθεσε αυτή την τοποθεσία',
+  'Select': 'Επίλεξε', 'Required': 'Υποχρεωτικό', 'Invalid email': 'Το email δεν είναι έγκυρο',
+  '18 or older': 'Πρέπει να είσαι τουλάχιστον 18', 'Please enter your name.': 'Συμπλήρωσε το όνομά σου.',
+  'You must be 18 or older.': 'Πρέπει να είσαι τουλάχιστον 18 ετών.',
+  'Are you sure this home has been rented?': 'Είσαι σίγουρος/η ότι ενοικιάστηκε αυτό το σπίτι;',
+  'Confirm the final deposit.': 'Επιβεβαίωσε την τελική εγγύηση.',
+  'Enter a valid final deposit.': 'Πληκτρολόγησε έγκυρο ποσό εγγύησης.',
+  'Enter a demo card number.': 'Πληκτρολόγησε έναν δοκιμαστικό αριθμό κάρτας.',
+  'Both roommates must choose the same home first.': 'Πρέπει πρώτα να επιλέξετε και οι δύο το ίδιο σπίτι.',
+  'Both roommates must complete their deposit parts first.': 'Πρέπει πρώτα να πληρώσουν και οι δύο το μερίδιό τους.',
+  'Choose and accept a roommate before selecting a home or paying a deposit.': 'Διάλεξε έναν συγκάτοικο και περίμενε να αποδεχτεί πριν επιλέξετε σπίτι ή πληρώσετε εγγύηση.',
+  'Your free trial has ended. Subscribe for €3.99/month to access the shared dashboard.': 'Η δωρεάν δοκιμή σου έληξε. Κάνε εγγραφή με €3,99/μήνα για να χρησιμοποιήσεις τον κοινό πίνακα.',
+  'Unlock My Home': 'Ξεκλείδωσε το Το Σπίτι μου', 'Match with a roommate and choose a home together.': 'Κάνε match με συγκάτοικο και διαλέξτε σπίτι μαζί.',
+  'Change the filters to see more listings.': 'Άλλαξε τα φίλτρα για να δεις περισσότερες αγγελίες.',
+  'Cancel edit': 'Ακύρωση επεξεργασίας', 'Remove listing': 'Αφαίρεση αγγελίας',
+  'Owner keeps': 'Στον ιδιοκτήτη μένουν', '5% commission': 'Προμήθεια 5%',
+  'Rental completed': 'Η ενοικίαση ολοκληρώθηκε',
+  'New messages are not available for rented homes.': 'Δεν μπορείς να στείλεις νέα μηνύματα για ενοικιασμένα σπίτια.',
+  'Choose a city first.': 'Επίλεξε πρώτα πόλη.', 'Enter a city': 'Πληκτρολόγησε πόλη',
+  'Enter an area': 'Πληκτρολόγησε περιοχή', 'This city is already in the list.': 'Αυτή η πόλη υπάρχει ήδη στη λίστα.',
+  'This area is already in the list.': 'Αυτή η περιοχή υπάρχει ήδη στη λίστα.',
+  'This home is rented': 'Αυτό το σπίτι ενοικιάστηκε', 'House owner': 'Ιδιοκτήτης σπιτιού',
+  'Switch person (demo)': 'Εναλλαγή προσώπου (demo)', Me: 'Εγώ', Roommate: 'Συγκάτοικος',
+  Monday: 'Δευτέρα', Tuesday: 'Τρίτη', Wednesday: 'Τετάρτη', Thursday: 'Πέμπτη',
+  Friday: 'Παρασκευή', Saturday: 'Σάββατο', Sunday: 'Κυριακή',
+  'Property owner': 'Ιδιοκτήτης',
+}
+
+Object.assign(greekUiText, {
+  'Find a roommate': 'Βρες συγκάτοικο', 'Match, chat and share a home': 'Κάνε match, μίλα και βρείτε σπίτι μαζί',
+  'Home owners': 'Ιδιοκτήτες σπιτιών', 'Rent your property to roommates': 'Νοίκιασε το σπίτι σου σε συγκατοίκους',
+  '€3.99 / month after trial': '€3,99 / μήνα μετά τη δοκιμή', '€7.99 / month after trial': '€7,99 / μήνα μετά τη δοκιμή',
+  'Choose how you’ll use Roomie.': 'Πώς θέλεις να χρησιμοποιήσεις το Roomie;',
+  'Full name': 'Ονοματεπώνυμο', 'Your name': 'Το όνομά σου', Age: 'Ηλικία', Email: 'Ηλεκτρονικό ταχυδρομείο',
+  'Your gender': 'Το φύλο σου', 'Preferred home area': 'Περιοχή που προτιμάς', 'Your interests': 'Τα ενδιαφέροντά σου',
+  'Reading, cooking, hiking': 'Διάβασμα, μαγειρική, πεζοπορία', 'Save profile': 'Αποθήκευση προφίλ',
+  'Cleanliness': 'Καθαριότητα', 'Very relaxed': 'Πολύ χαλαρός/ή', 'Very tidy': 'Πολύ τακτικός/ή',
+  'Delete account': 'Διαγραφή λογαριασμού', 'Back': 'Πίσω', 'Clear search': 'Καθαρισμός αναζήτησης',
+  'You have gone through the available profiles.': 'Έχεις δει όλα τα διαθέσιμα προφίλ.',
+  'No matches yet': 'Δεν έχεις ακόμα match', 'Like roommates who fit your profile.': 'Κάνε like σε άτομα που σου ταιριάζουν.',
+  'Discover roommates': 'Ανακάλυψε συγκατοίκους', 'Choose a home together': 'Διαλέξτε σπίτι μαζί',
+  'Living together in': 'Μένετε μαζί στην περιοχή', 'with': 'με', 'Chat with owner': 'Μίλα με τον ιδιοκτήτη',
+  'Online': 'Σε σύνδεση', 'Close': 'Κλείσιμο', 'Home': 'Σπίτι', 'Homes': 'Σπίτια',
+  'Verified listing': 'Ελεγμένη αγγελία', 'Save home': 'Αποθήκευση σπιτιού', 'Up to €': 'Έως €',
+  'bedrooms': 'υπνοδωμάτια', '/month': '/μήνα', 'Deposit': 'Εγγύηση',
+  'Monthly split': 'Μηνιαίος επιμερισμός', 'Shared equally': 'Μοιράζεται εξίσου',
+  'Mark paid': 'Σήμανση ως πληρωμένο', 'Bill name': 'Όνομα λογαριασμού', 'Add an item': 'Πρόσθεσε κάτι',
+  'Shared list': 'Κοινή λίστα', 'Remove': 'Αφαίρεση', 'Bills': 'Λογαριασμοί',
+  'Groceries': 'Ψώνια', 'Cleaning': 'Καθαριότητα', 'Paid': 'Πληρώθηκε',
+  'Assign to Me or Roommate': 'Ανάθεση σε εμένα ή στον συγκάτοικο', 'Edit chore': 'Επεξεργασία δουλειάς',
+  'Delete chore': 'Διαγραφή δουλειάς', 'Days (comma-separated)': 'Ημέρες (χωρισμένες με κόμμα)',
+  'Payment successful!': 'Η πληρωμή ολοκληρώθηκε!', 'Subscription active': 'Η συνδρομή είναι ενεργή',
+  'Your Roomie subscription is active.': 'Η συνδρομή σου στο Roomie είναι ενεργή.',
+  'Unlock every paid feature for 7 days. No card needed.': 'Απόκτησε πρόσβαση σε όλες τις λειτουργίες για 7 ημέρες. Δεν χρειάζεται κάρτα.',
+  'Paid features locked': 'Οι επί πληρωμή λειτουργίες είναι κλειδωμένες',
+  'Search roommate': 'Αναζήτηση συγκατοίκου', 'Demo payment. Do not enter a real card.': 'Δοκιμαστική πληρωμή. Μην πληκτρολογήσεις πραγματική κάρτα.',
+  'Expiry': 'Λήξη', 'CVV': 'Κωδικός CVV', 'CVC': 'Κωδικός CVC',
+  'Enter a valid card number': 'Πληκτρολόγησε έγκυρο αριθμό κάρτας', 'Use MM/YY': 'Χρησιμοποίησε MM/YY',
+  '3 or 4 digits': '3 ή 4 ψηφία', 'Confirm': 'Επιβεβαίωση',
+  'Enter a deposit greater than 0.': 'Πληκτρολόγησε εγγύηση μεγαλύτερη από 0.',
+  'House chores': 'Οικιακές δουλειές', 'Try again': 'Δοκίμασε ξανά', 'Start again': 'Ξεκίνα πάλι',
+  'This home is rented': 'Αυτό το σπίτι έχει ενοικιαστεί',
+  'Hello! We’re interested in': 'Γεια! Ενδιαφερόμαστε για την περιοχή',
+  'The deposit is': 'Η εγγύηση είναι', 'Is it available?': 'Είναι διαθέσιμο;',
+  'Yes, the home is available.': 'Ναι, το σπίτι είναι διαθέσιμο.',
+  'Hi! I’d love to find a place in': 'Γεια! Θα ήθελα πολύ να βρω σπίτι στην περιοχή',
+  'That sounds great!': 'Ακούγεται τέλεια!', 'I’m looking in': 'Κι εγώ ψάχνω στην περιοχή',
+  'too.': 'κι εγώ.', 'When could we talk more?': 'Πότε θα μπορούσαμε να τα πούμε;',
+  'I can help with groceries and cleaning!': 'Μπορώ να βοηθήσω με τα ψώνια και την καθαριότητα!',
+  'Clean:': 'Καθαριότητα:', 'Interests': 'Ενδιαφέροντα', 'Interest': 'Ενδιαφέρον',
+  'Waiting for roommate': 'Περιμένουμε τον/τη συγκάτοικο',
+  'Your roommate must choose the same home.': 'Ο/Η συγκάτοικός σου πρέπει να διαλέξει το ίδιο σπίτι.',
+  'You must both choose the same home.': 'Πρέπει να διαλέξετε και οι δύο το ίδιο σπίτι.',
+  'No owner listings yet.': 'Δεν έχεις προσθέσει ακόμα αγγελίες.',
+  'Your homes': 'Τα σπίτια σου', 'My listings': 'Οι αγγελίες μου', Listings: 'Αγγελίες',
+  'Listing owner': 'Ιδιοκτήτης αγγελίας', 'Owner details': 'Στοιχεία ιδιοκτήτη',
+  'Add a home to start a deal.': 'Πρόσθεσε σπίτι για να ξεκινήσεις μια συμφωνία.',
+  'No deals yet': 'Δεν υπάρχουν ακόμα συμφωνίες', 'Your details': 'Τα στοιχεία σου',
+  'Monthly rent (€)': 'Μηνιαίο ενοίκιο (€)', 'Deposit (€)': 'Εγγύηση (€)',
+  'Area / neighbourhood': 'Περιοχή / γειτονιά', 'e.g. Ampelokipi': 'π.χ. Αμπελόκηποι',
+  'Bedrooms': 'Υπνοδωμάτια', 'Your listing': 'Δική σου αγγελία', 'Average rent': 'Μέσο ενοίκιο',
+  'All cities': 'Όλες οι πόλεις', 'All areas': 'Όλες οι περιοχές',
+  'Lowest price': 'Χαμηλότερη τιμή', 'Highest price': 'Υψηλότερη τιμή', 'Newest': 'Νεότερα',
+  'Search city or location': 'Αναζήτησε πόλη ή περιοχή', 'Add this location': 'Πρόσθεσε αυτή την τοποθεσία',
+  'Show all locations': 'Εμφάνιση όλων των περιοχών', 'Add manually': 'Πρόσθεσε χειροκίνητα',
+  'All': 'Όλα', 'City': 'Πόλη', 'Area': 'Περιοχή',
+  'You are now roommates!': 'Είστε πλέον συγκάτοικοι!', 'Choose as my roommate': 'Διάλεξε για συγκάτοικο',
+  'Not paid yet': 'Δεν έχει πληρωθεί ακόμα', 'Deposit complete!': 'Η προκαταβολή ολοκληρώθηκε!',
+  'Switch person (demo)': 'Εναλλαγή προσώπου (δοκιμή)', 'Me': 'Εγώ', 'Roommate': 'Συγκάτοικος',
+  'Terms of Use': 'Όροι χρήσης', 'Privacy Policy': 'Πολιτική απορρήτου',
+  month: 'μήνα', 'trial': 'δοκιμή', 'Interested in Pangrati': 'Ενδιαφέρονται για το Παγκράτι',
+  'liked your listing': 'έδειξαν ενδιαφέρον για την αγγελία σου', 'wants to view a home': 'θέλει να δει ένα σπίτι',
+  'Open listing': 'Άνοιγμα αγγελίας', 'Open chat': 'Άνοιγμα συνομιλίας', 'Edit home': 'Επεξεργασία σπιτιού',
+  'Remove listing': 'Αφαίρεση αγγελίας', 'Start free trial': 'Ξεκίνα δωρεάν δοκιμή',
+  'your profile': 'το προφίλ σου', 'Waiting for': 'Περιμένουμε',
+  'Books, yoga': 'Βιβλία, γιόγκα', 'Gaming, cooking': 'Gaming, μαγειρική',
+  'Cinema, travel': 'Σινεμά, ταξίδια', 'Football, music': 'Ποδόσφαιρο, μουσική',
+  'Art, fitness': 'Τέχνη, γυμναστική', 'Sports, cooking': 'Αθλητισμός, μαγειρική',
+  'Photography, hiking': 'Φωτογραφία, πεζοπορία', 'Music, gaming': 'Μουσική, gaming',
+  'Dance, study': 'Χορός, σπουδές', 'Running, films': 'Τρέξιμο, ταινίες',
+  'Coffee, travel': 'Καφές, ταξίδια', 'Dance, reading': 'Χορός, διάβασμα',
+  'Football, cooking': 'Ποδόσφαιρο, μαγειρική', 'Yoga, cinema': 'Γιόγκα, σινεμά',
+  'Gaming, hiking': 'Gaming, πεζοπορία', 'Art, sea': 'Τέχνη, θάλασσα',
+  'Music, sailing': 'Μουσική, ιστιοπλοΐα', 'Cooking, beach': 'Μαγειρική, παραλία',
+  'Climbing, photography': 'Αναρρίχηση, φωτογραφία', 'Fashion, cafes': 'Μόδα, καφέ',
+  'Bikes, study': 'Ποδήλατο, σπουδές', Milk: 'Γάλα', Pasta: 'Μακαρόνια', Coffee: 'Καφές',
+  Rent: 'Ενοίκιο', Electricity: 'Ρεύμα', Water: 'Νερό', Internet: 'Ίντερνετ',
+  'Mark rented': 'Σήμανση ως ενοικιασμένο', '✓ Rented — deal completed': '✓ Ενοικιάστηκε — ολοκληρώθηκε',
+  You: 'Εσύ', owes: 'χρωστάει',
+  Like: 'Μου αρέσει', Language: 'Γλώσσα',
+})
+
+function translateUiText(value: string) {
+  const trimmed = value.trim()
+  if (state.language !== 'GR' || !trimmed) return value
+  const translated = greekUiText[trimmed] || locationGreekNames[trimmed]
+  if (translated) return value.replace(trimmed, translated)
+  const weekdays = trimmed.replace(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/g, day => greekUiText[day] || day)
+  const counts = weekdays.replace(/(\d+)\s+bedrooms?/g, '$1 υπνοδωμάτια').replace(/(\d+)\s+homes?\b/g, '$1 σπίτια')
+  const rent = counts.replace(/\/month\b/g, ' / μήνα').replace(/\bAll\b/g, 'Όλα').replace(/\b(\d+)d trial\b/g, '$1ήμερη δοκιμή')
+  return rent.replace(/€(\d+)\.(\d{2})(?![\d,])/g, (_, whole: string, fraction: string) => `€${whole},${fraction}`)
+}
+
+function translateSurface(root: ParentNode) {
+  if (state.language !== 'GR') return
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+  nodes.forEach(node => {
+    const current = node.textContent || ''
+    if (node.parentElement?.closest('[data-user-content]')) return
+    const translated = translateUiText(current)
+    if (translated !== current) node.textContent = translated
+  })
+  root.querySelectorAll<HTMLElement>('[placeholder],[aria-label],[title]').forEach(element => {
+    for (const attr of ['placeholder','aria-label','title']) {
+      const value = element.getAttribute(attr)
+      if (value) element.setAttribute(attr, translateUiText(value))
+    }
+  })
+  root.querySelectorAll<HTMLOptionElement>('option').forEach(option => {
+    if (option.closest('[data-user-content]')) return
+    option.textContent = translateUiText(option.textContent || '')
+  })
+}
+
+function parseAmount(value: string) {
+  const normalized = value.trim().replace(/\s/g, '').replace(',', '.')
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return NaN
+  return Number(normalized)
+}
+
+function formatNumber(value: number, maxFractionDigits = 2) {
+  return new Intl.NumberFormat(state.language === 'GR' ? 'el-GR' : 'en-GB', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: Math.max(2, maxFractionDigits),
+  }).format(value)
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat(state.language === 'GR' ? 'el-GR' : 'en-GB').format(new Date(value))
+}
+
+function getCities() {
+  return [...new Set([...state.locations.map(item => item.city), ...['Athens','Thessaloniki','Piraeus','Patras','Larissa','Volos','Heraklion','Chania','Rhodes','Mykonos','Santorini','Corfu']])]
+}
+
+function getAreas(city: string) {
+  return [...new Set(state.locations.filter(item => normalizeSearch(item.city) === normalizeSearch(city)).map(item => item.area))]
+}
+
+function cityOptions(selected: string, includeAll = false) {
+  return `${includeAll ? `<option value="All">${txt('All cities','Όλες οι πόλεις')}</option>` : '<option value="">Select</option>'}${getCities().map(city => `<option value="${escapeHtml(city)}" ${city === selected ? 'selected' : ''}>${escapeHtml(locationLabel(city))}</option>`).join('')}<option value="__manual">${txt('Add manually','Πρόσθεσε χειροκίνητα')}</option>`
+}
+
+function areaOptions(city: string, selected: string, includeAll = false) {
+  return `${includeAll ? `<option value="All">${txt('All areas','Όλες οι περιοχές')}</option>` : '<option value="">Select</option>'}${getAreas(city).map(area => `<option value="${escapeHtml(area)}" ${area === selected ? 'selected' : ''}>${escapeHtml(locationLabel(area))}</option>`).join('')}<option value="__manual">${txt('Add manually','Πρόσθεσε χειροκίνητα')}</option>`
 }
 
 function languageToggle() {
@@ -157,7 +483,7 @@ function bindLanguageButtons() {
 }
 
 function txt(en: string, gr: string) {
-  return state.language === 'GR' ? gr : en
+  return state.language === 'GR' ? (greekUiText[en] || gr) : en
 }
 
 function subscriptionBanner() {
@@ -204,6 +530,17 @@ function nextPerson() {
     if (state.liked.includes(person.id) || state.passed.includes(person.id)) return false
     if (state.showMe === 'Men') return person.gender === 'Man'
     if (state.showMe === 'Women') return person.gender === 'Woman'
+    if (state.locationSearch.trim()) {
+      const search = normalizeSearch(state.locationSearch)
+      const matchesCity = normalizeSearch(person.city).includes(search) ||
+        normalizeSearch(locationGreekNames[person.city] || '').includes(search)
+      const matchesArea = state.locations.some(item =>
+        normalizeSearch(item.city) === normalizeSearch(person.city) &&
+        (normalizeSearch(item.area).includes(search) ||
+          normalizeSearch(locationGreekNames[item.area] || '').includes(search))
+      )
+      if (!matchesCity && !matchesArea) return false
+    }
     return true
   })
 }
@@ -219,31 +556,51 @@ function navIcon(name: string) {
   return icons[name]
 }
 
+function demoSwitch() {
+  const label = state.demoPerson === 'me'
+    ? txt('Me','Εγώ')
+    : txt('Roommate','Συγκάτοικος')
+  return `<button class="demo-switch" id="demo-switch">${txt('Switch person (demo)','Αλλαγή προσώπου (demo)')}: ${label}</button>`
+}
+
+function bindDemoSwitch() {
+  document.querySelector('#demo-switch')?.addEventListener('click', () => {
+    state.demoPerson = state.demoPerson === 'me' ? 'roommate' : 'me'
+    save()
+    render()
+  })
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app')!
   if (!state.signedIn) {
     app.innerHTML = renderSignIn()
+    translateSurface(app)
     bindSignIn()
     return
   }
   if (!state.profileComplete) {
     app.innerHTML = `<main class="app-main create-profile-page">${state.role === 'owner' ? renderOwnerProfileCreation() : renderTenantProfileCreation()}</main>`
+    translateSurface(app)
     bindProfileCreation()
     return
   }
   if (state.role === 'owner') {
     app.innerHTML = `${subscriptionBanner()}<main class="app-main owner-main">${renderOwner()}</main>
       <nav class="bottom-nav owner-nav" aria-label="Owner navigation">
-        ${[['profile','Profile'],['messages','Messages'],['notifications','Notifications'],['deals','Deals']].map(([id,label]) =>
-          `<button class="nav-item ${state.ownerTab === id ? 'active' : ''}" data-owner-tab="${id}" aria-label="${txt(label === 'Profile' ? 'Profile' : label, label === 'Profile' ? 'Προφίλ' : label === 'Messages' ? 'Μηνύματα' : label === 'Notifications' ? 'Ειδοποιήσεις' : 'Συμφωνίες')}">${navIcon(id === 'profile' ? 'profile' : id === 'messages' ? 'matches' : id === 'notifications' ? 'discover' : 'homes')}<span>${txt(label === 'Profile' ? 'Profile' : label, label === 'Profile' ? 'Προφίλ' : label === 'Messages' ? 'Messages' : label === 'Notifications' ? 'Notifications' : 'Deals')}</span></button>`
+        ${[
+          ['profile','Profile'],['listings',txt('Listings','Αγγελίες')],['mylistings',txt('My listings','Οι αγγελίες μου')],['messages','Messages'],['deals','Deals']
+        ].map(([id,label]) =>
+          `<button class="nav-item ${state.ownerTab === id || (id === 'mylistings' && state.ownerTab === 'profile') ? 'active' : ''}" data-owner-tab="${id}" aria-label="${label}">${navIcon(id === 'profile' || id === 'mylistings' ? 'profile' : id === 'messages' ? 'matches' : 'homes')}<span>${txt(label === 'Profile' ? 'Profile' : label, label === 'Profile' ? 'Προφίλ' : label === 'Messages' ? 'Μηνύματα' : label === 'Deals' ? 'Συμφωνίες' : label)}</span></button>`
         ).join('')}
       </nav>`
+    translateSurface(app)
     bindOwner()
     bindSubscriptionBanner()
     return
   }
   app.innerHTML = `
-    ${subscriptionBanner()}<main class="app-main">${renderTenantTab()}</main>
+    ${subscriptionBanner()}${demoSwitch()}<main class="app-main">${renderTenantTab()}</main>
     <nav class="bottom-nav" aria-label="Primary navigation">
       ${[
         ['profile',txt('Profile','Προφίλ')],['discover',txt('Discover','Ανακάλυψε')],['matches',txt('Matches','Τα match μου')],['homes',txt('Homes','Σπίτια')],['myhome',txt('My Home','Το Σπίτι μου')]
@@ -251,8 +608,10 @@ function render() {
         `<button class="nav-item ${state.tab === id ? 'active' : ''}" data-tab="${id}" aria-label="${label}">${navIcon(id)}<span>${label}</span></button>`
       ).join('')}
     </nav>`
+  translateSurface(app)
   bindTenant()
   bindSubscriptionBanner()
+  bindDemoSwitch()
 }
 
 function pageHeader(title: string, action = '') {
@@ -307,13 +666,14 @@ function renderTenantProfileCreation() {
       <label class="avatar-edit create-avatar"><span class="avatar-placeholder" id="tenant-avatar-preview">+</span><input id="tenant-photo" type="file" accept="image/*" hidden></label>
       <div class="profile-form">
         <label>${txt('Full name','Ονοματεπώνυμο')}<input id="tenant-name" maxlength="40"><small class="field-error" data-error-for="tenant-name"></small></label>
-        <div class="form-row"><label>${txt('Age','Ηλικία')}<input id="tenant-age" type="number" min="18" max="99"><small class="field-error" data-error-for="tenant-age"></small></label><label>${txt('City','Πόλη')}<select id="tenant-city"><option>Athens</option><option>Thessaloniki</option><option>Piraeus</option><option>Patras</option><option>Larissa</option><option>Volos</option><option>Heraklion</option><option>Chania</option></select></label></div>
-        <label>${txt('Gender','Φύλο')}<select id="tenant-gender"><option value="">${txt('Select','Επίλεξε')}</option><option>Woman</option><option>Man</option><option>Other</option></select><small class="field-error" data-error-for="tenant-gender"></small></label>
+        <div class="form-row"><label>${txt('Age','Ηλικία')}<input id="tenant-age" type="number" min="18" max="99"><small class="field-error" data-error-for="tenant-age"></small></label><label>${txt('City','Πόλη')}<select id="tenant-city">${cityOptions('Athens')}</select></label></div>
+        <label>${txt('Area','Περιοχή')}<select id="tenant-area">${areaOptions('Athens','')}</select><small class="field-error" data-error-for="tenant-area"></small></label>
+        <label>${txt('Gender','Φύλο')}<select id="tenant-gender"><option value="">${txt('Select','Επίλεξε')}</option><option value="Woman">Woman</option><option value="Man">Man</option><option value="Other">Other</option></select><small class="field-error" data-error-for="tenant-gender"></small></label>
         <label>${txt('Monthly budget (€)','Μηνιαίος προϋπολογισμός (€)')}<input id="tenant-budget" type="number" min="100" max="3000"><small class="field-error" data-error-for="tenant-budget"></small></label>
         <div class="habit-grid">
-          <label>${txt('Smoking','Κάπνισμα')}<select id="tenant-smoker"><option value="">${txt('Select','Επίλεξε')}</option><option>Smoker</option><option>Non-smoker</option></select><small class="field-error" data-error-for="tenant-smoker"></small></label>
-          <label>${txt('Pets','Κατοικίδια')}<select id="tenant-pets"><option value="">${txt('Select','Επίλεξε')}</option><option>Pets</option><option>No pets</option><option>Pet-friendly</option></select><small class="field-error" data-error-for="tenant-pets"></small></label>
-          <label>${txt('Schedule','Ρούτινα')}<select id="tenant-schedule"><option value="">${txt('Select','Επίλεξε')}</option><option>Early bird</option><option>Night owl</option></select><small class="field-error" data-error-for="tenant-schedule"></small></label>
+          <label>${txt('Smoking','Κάπνισμα')}<select id="tenant-smoker"><option value="">${txt('Select','Επίλεξε')}</option><option value="Smoker">Smoker</option><option value="Non-smoker">Non-smoker</option></select><small class="field-error" data-error-for="tenant-smoker"></small></label>
+          <label>${txt('Pets','Κατοικίδια')}<select id="tenant-pets"><option value="">${txt('Select','Επίλεξε')}</option><option value="Pets">Pets</option><option value="No pets">No pets</option><option value="Pet-friendly">Pet-friendly</option></select><small class="field-error" data-error-for="tenant-pets"></small></label>
+          <label>${txt('Schedule','Ρούτινα')}<select id="tenant-schedule"><option value="">${txt('Select','Επίλεξε')}</option><option value="Early bird">Early bird</option><option value="Night owl">Night owl</option></select><small class="field-error" data-error-for="tenant-schedule"></small></label>
         </div>
         <div class="profile-create-actions"><button class="secondary-button" id="back-to-welcome">${txt('Back','Πίσω')}</button><button class="primary-button" id="save-tenant-profile">${txt('Continue','Συνέχεια')}</button></div>
       </div>
@@ -329,13 +689,61 @@ function renderOwnerProfileCreation() {
         <label>${txt('Full name','Ονοματεπώνυμο')}<input id="owner-name" maxlength="40"><small class="field-error" data-error-for="owner-name"></small></label>
         <label>Email<input id="owner-email" type="email"><small class="field-error" data-error-for="owner-email"></small></label>
         <label>${txt('Phone number','Τηλέφωνο')}<input id="owner-phone" type="tel"><small class="field-error" data-error-for="owner-phone"></small></label>
-        <label>${txt('City','Πόλη')}<select id="owner-city-profile"><option value="">${txt('Select','Επίλεξε')}</option><option>Athens</option><option>Thessaloniki</option><option>Piraeus</option><option>Patras</option><option>Larissa</option><option>Volos</option><option>Heraklion</option><option>Chania</option></select><small class="field-error" data-error-for="owner-city-profile"></small></label>
+        <label>${txt('City','Πόλη')}<select id="owner-city-profile">${cityOptions('')}</select><small class="field-error" data-error-for="owner-city-profile"></small></label>
+        <label>${txt('Area','Περιοχή')}<select id="owner-area-profile">${areaOptions('', '')}</select><small class="field-error" data-error-for="owner-area-profile"></small></label>
         <div class="profile-create-actions"><button class="secondary-button" id="back-to-welcome">${txt('Back','Πίσω')}</button><button class="primary-button" id="save-owner-profile">${txt('Continue','Συνέχεια')}</button></div>
       </div>
     </section>`
 }
 
+function bindLocationFields(cityId: string, areaId?: string) {
+  const citySelect = document.querySelector<HTMLSelectElement>(`#${cityId}`)
+  const areaSelect = areaId ? document.querySelector<HTMLSelectElement | HTMLInputElement>(`#${areaId}`) : null
+  citySelect?.addEventListener('change', () => {
+    if (citySelect.value === '__manual') {
+      const value = prompt(txt('Enter a city','Γράψε μια πόλη'))?.trim()
+      if (!value) { citySelect.value = ''; return }
+      if (getCities().some(city => normalizeSearch(city) === normalizeSearch(value))) {
+        alert(txt('This city is already in the list.','Αυτή η πόλη υπάρχει ήδη στη λίστα.'))
+        citySelect.value = ''
+        return
+      }
+      state.locations.push({ city: value, area: value })
+      save()
+      render()
+      return
+    }
+    if (areaSelect) {
+      if (areaSelect instanceof HTMLSelectElement) {
+        areaSelect.innerHTML = areaOptions(citySelect.value, '')
+        bindLocationFields(cityId, areaId)
+      } else {
+        const datalist = document.querySelector(`#owner-area-options`)
+        if (datalist) datalist.innerHTML = getAreas(citySelect.value).map(area => `<option value="${escapeHtml(locationLabel(area))}"></option>`).join('')
+        areaSelect.value = ''
+      }
+    }
+  })
+  areaSelect?.addEventListener('change', () => {
+    if (areaSelect.value !== '__manual') return
+    const city = citySelect?.value || ''
+    if (!city) { alert(txt('Choose a city first.','Επίλεξε πρώτα πόλη.')); areaSelect.value = ''; return }
+    const value = prompt(txt('Enter an area','Γράψε μια περιοχή'))?.trim()
+    if (!value) { areaSelect.value = ''; return }
+    if (getAreas(city).some(area => normalizeSearch(area) === normalizeSearch(value))) {
+      alert(txt('This area is already in the list.','Αυτή η περιοχή υπάρχει ήδη στη λίστα.'))
+      areaSelect.value = ''
+      return
+    }
+    state.locations.push({ city, area: value })
+    save()
+    render()
+  })
+}
+
 function bindProfileCreation() {
+  bindLocationFields('tenant-city','tenant-area')
+  bindLocationFields('owner-city-profile','owner-area-profile')
   document.querySelector('#back-to-welcome')?.addEventListener('click', () => {
     state.signedIn = false
     state.profileComplete = false
@@ -393,6 +801,7 @@ function bindProfileCreation() {
       name: document.querySelector<HTMLInputElement>('#tenant-name')!.value.trim(),
       age,
       city: document.querySelector<HTMLSelectElement>('#tenant-city')!.value,
+      preferredArea: document.querySelector<HTMLSelectElement>('#tenant-area')?.value || '',
       gender: document.querySelector<HTMLSelectElement>('#tenant-gender')!.value as Gender,
       budget: Number(document.querySelector<HTMLInputElement>('#tenant-budget')!.value),
       smoker: document.querySelector<HTMLSelectElement>('#tenant-smoker')!.value as Profile['smoker'],
@@ -426,6 +835,7 @@ function bindProfileCreation() {
       email,
       phone: document.querySelector<HTMLInputElement>('#owner-phone')!.value.trim(),
       city: document.querySelector<HTMLSelectElement>('#owner-city-profile')!.value,
+      preferredArea: document.querySelector<HTMLSelectElement>('#owner-area-profile')?.value || '',
     }
     state.profileComplete = true
     save()
@@ -452,23 +862,23 @@ function renderProfile() {
         ? txt('Your free trial has ended','Η δωρεάν δοκιμή έληξε')
         : `${txt('Free trial','Δωρεάν δοκιμή')}: ${trialDaysLeft()} ${txt('days left','ημέρες απομένουν')}`
   return `
-    ${pageHeader(txt('My profile','Το προφίλ μου'), `<div class="header-actions">${languageToggle()}<button class="logout-button" id="logout-button">${txt('Log out','Έξοδος')}</button></div>`)}
+    ${pageHeader(txt('My profile','Το προφίλ μου'), `<button class="logout-button" id="logout-button">${txt('Log out','Έξοδος')}</button>`)}
     <section class="profile-page">
       <div class="profile-subscription"><div><strong>${trialStatus}</strong>${state.trialUsed && !active && !trialExpired() ? `<small>${txt('All paid features unlocked','Όλες οι επιλογές είναι ανοικτές')}</small>` : ''}</div><button class="trial-button" id="profile-subscribe">${active ? txt('Subscribed','Εγγραφήθηκε') : txt('Subscribe','Εγγραφή')}</button></div>
       ${state.trialUsed && !active && !trialExpired() ? `<button class="text-button end-trial-demo" id="end-trial-demo">${txt('End trial (demo)','Τέλος δοκιμής (demo)')}</button>` : ''}
       <div class="initial-avatar">${p.name ? escapeHtml(p.name[0]).toUpperCase() : 'R'}</div>
       <div class="profile-form">
         <label>Full name<input id="profile-name" type="text" maxlength="40" value="${escapeHtml(p.name)}" placeholder="Your name"></label>
-        <div class="form-row"><label>Age<input id="profile-age" type="number" min="18" max="99" value="${p.age}"></label><label>City<select id="profile-city"><option ${p.city === 'Athens' ? 'selected' : ''}>Athens</option><option ${p.city === 'Thessaloniki' ? 'selected' : ''}>Thessaloniki</option></select></label></div>
-        <div class="form-row"><label>${txt('Your gender','Το φύλο σου')}<select id="profile-gender"><option ${p.gender === 'Man' ? 'selected' : ''}>Man</option><option ${p.gender === 'Woman' ? 'selected' : ''}>Woman</option><option ${p.gender === 'Other' ? 'selected' : ''}>Other</option></select></label><label>${txt('Show me','Να μου δείξεις')}<select id="profile-show-me"><option value="Everyone" ${p.showMe === 'Everyone' ? 'selected' : ''}>Everyone</option><option value="Women" ${p.showMe === 'Women' ? 'selected' : ''}>Women</option><option value="Men" ${p.showMe === 'Men' ? 'selected' : ''}>Men</option></select></label></div>
+        <div class="form-row"><label>Age<input id="profile-age" type="number" min="18" max="99" value="${p.age}"></label><label>${txt('City','Πόλη')}<select id="profile-city">${cityOptions(p.city)}</select></label></div>
+        <div class="form-row"><label>${txt('Your gender','Το φύλο σου')}<select id="profile-gender"><option value="Man" ${p.gender === 'Man' ? 'selected' : ''}>Man</option><option value="Woman" ${p.gender === 'Woman' ? 'selected' : ''}>Woman</option><option value="Other" ${p.gender === 'Other' ? 'selected' : ''}>Other</option></select></label><label>${txt('Show me','Να μου δείξεις')}<select id="profile-show-me"><option value="Everyone" ${p.showMe === 'Everyone' ? 'selected' : ''}>Everyone</option><option value="Women" ${p.showMe === 'Women' ? 'selected' : ''}>Women</option><option value="Men" ${p.showMe === 'Men' ? 'selected' : ''}>Men</option></select></label></div>
         <label>Monthly budget (€)<input id="profile-budget" type="number" min="100" max="3000" step="10" value="${p.budget}"></label>
-        <label>${txt('Preferred home area','Προτιμώμενη περιοχή')}<input id="profile-area" maxlength="60" value="${escapeHtml(p.preferredArea || '')}" placeholder="${txt('e.g. Pangrati','πχ. Παγκράτι')}"></label>
+        <label>${txt('Preferred home area','Προτιμώμενη περιοχή')}<select id="profile-area">${areaOptions(p.city,p.preferredArea || '')}</select></label>
         <div class="form-row"><label>${txt('Desired bedrooms','Επιθυμητά υπνοδωμάτια')}<select id="profile-bedrooms">${[1,2,3,4].map(n => `<option ${p.desiredBedrooms === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label>${txt('Maximum rent (€)','Μέγιστο ενοίκιο (€)')}<input id="profile-max-rent" type="number" min="300" value="${p.maxRent || 800}"></label></div>
         <label>Interests<input id="profile-interests" type="text" maxlength="100" value="${escapeHtml(p.interests)}" placeholder="Reading, cooking, hiking"></label>
         <div class="habit-grid">
-          <label>Smoking<select id="profile-smoker"><option ${p.smoker === 'Smoker' ? 'selected' : ''}>Smoker</option><option ${p.smoker === 'Non-smoker' ? 'selected' : ''}>Non-smoker</option></select></label>
-          <label>Pets<select id="profile-pets"><option ${p.pets === 'Pets' ? 'selected' : ''}>Pets</option><option ${p.pets === 'No pets' ? 'selected' : ''}>No pets</option><option ${p.pets === 'Pet-friendly' ? 'selected' : ''}>Pet-friendly</option></select></label>
-          <label>Schedule<select id="profile-schedule"><option ${p.schedule === 'Early bird' ? 'selected' : ''}>Early bird</option><option ${p.schedule === 'Night owl' ? 'selected' : ''}>Night owl</option></select></label>
+          <label>Smoking<select id="profile-smoker"><option value="Smoker" ${p.smoker === 'Smoker' ? 'selected' : ''}>Smoker</option><option value="Non-smoker" ${p.smoker === 'Non-smoker' ? 'selected' : ''}>Non-smoker</option></select></label>
+          <label>Pets<select id="profile-pets"><option value="Pets" ${p.pets === 'Pets' ? 'selected' : ''}>Pets</option><option value="No pets" ${p.pets === 'No pets' ? 'selected' : ''}>No pets</option><option value="Pet-friendly" ${p.pets === 'Pet-friendly' ? 'selected' : ''}>Pet-friendly</option></select></label>
+          <label>Schedule<select id="profile-schedule"><option value="Early bird" ${p.schedule === 'Early bird' ? 'selected' : ''}>Early bird</option><option value="Night owl" ${p.schedule === 'Night owl' ? 'selected' : ''}>Night owl</option></select></label>
           <label>Cleanliness<select id="profile-cleanliness">${[1,2,3,4,5].map(n => `<option value="${n}" ${p.cleanliness === n ? 'selected' : ''}>${n} — ${['Very relaxed','Relaxed','Balanced','Tidy','Very tidy'][n-1]}</option>`).join('')}</select></label>
         </div>
         <button class="primary-button" id="save-profile">Save profile</button>
@@ -480,36 +890,57 @@ function renderProfile() {
 function renderDiscover() {
   const person = nextPerson()
   const location = state.locationSearch
-  const visible = person && (!location || person.city.toLowerCase().includes(location.toLowerCase()) || person.interests.toLowerCase().includes(location.toLowerCase()))
+  const search = normalizeSearch(location)
+  const suggestions = search ? state.locations.filter(item => {
+    const city = normalizeSearch(item.city)
+    const greekCity = normalizeSearch(locationGreekNames[item.city] || '')
+    const area = normalizeSearch(item.area)
+    const greekArea = normalizeSearch(locationGreekNames[item.area] || '')
+    return city.includes(search) || greekCity.includes(search) || area.includes(search) || greekArea.includes(search)
+  }).slice(0, 8) : []
+  const visible = person && (!location || suggestions.some(item =>
+    normalizeSearch(person.city) === normalizeSearch(item.city) ||
+    normalizeSearch(locationGreekNames[person.city] || '') === normalizeSearch(locationGreekNames[item.city] || '')
+  ))
   return `
     ${pageHeader(txt('Discover','Ανακάλυψε'), `<button class="icon-button" id="premium-button" aria-label="Subscription">★</button>`)}
-    <div class="show-me-filter"><label>${txt('Show me','Να μου δείξεις')}<select id="show-me"><option ${state.showMe === 'Everyone' ? 'selected' : ''}>Everyone</option><option ${state.showMe === 'Women' ? 'selected' : ''}>Women</option><option ${state.showMe === 'Men' ? 'selected' : ''}>Men</option></select></label></div>
-    <div class="search-location"><span>⌖</span><input id="location-search" value="${escapeHtml(location)}" placeholder="Search city or location"><button id="clear-location" aria-label="Clear search">×</button></div>
+    <div class="show-me-filter"><label>${txt('Show me','Να μου δείξεις')}<select id="show-me"><option value="Everyone" ${state.showMe === 'Everyone' ? 'selected' : ''}>Everyone</option><option value="Women" ${state.showMe === 'Women' ? 'selected' : ''}>Women</option><option value="Men" ${state.showMe === 'Men' ? 'selected' : ''}>Men</option></select></label></div>
+    <div class="search-location"><span>⌖</span><input id="location-search" value="${escapeHtml(location)}" placeholder="${txt('Search city or location','Αναζήτησε πόλη ή περιοχή')}" autocomplete="off"><button id="clear-location" aria-label="${txt('Clear search','Καθαρισμός')}">×</button></div>
+    ${location ? `<div class="location-suggestions">${suggestions.length ? suggestions.map(item =>
+      `<button type="button" data-location="${escapeHtml(item.city)}|${escapeHtml(item.area)}">${escapeHtml(locationLabel(item.city))}${item.area ? ` · ${escapeHtml(locationLabel(item.area))}` : ''}</button>`
+    ).join('') : `<button type="button" id="add-location">${txt('Add this location','Πρόσθεσε αυτή την τοποθεσία')}</button>`}</div>` : ''}
     ${visible ? `
       <section class="discover-page">
         <article class="person-card" id="person-card">
           <div class="person-monogram">${escapeHtml(person.name[0])}</div>
           <div class="person-info">
             <div class="compatibility">${compatibility(person)}%<span>match</span></div>
-            <div class="person-name"><h2>${escapeHtml(person.name)}, ${person.age}</h2><span>• ${escapeHtml(person.city)}</span></div>
-            <div class="budget">€${person.budget}/month</div>
-            <div class="interest-line"><b>Interests</b><span>${escapeHtml(person.interests)}</span></div>
+            <div class="person-name"><h2>${escapeHtml(person.name)}, ${person.age}</h2><span>• ${escapeHtml(locationLabel(person.city))}</span></div>
+              <div class="budget">€${formatNumber(person.budget)}/${txt('month','μήνα')}</div>
+            <div class="interest-line"><b>${txt('Interests','Ενδιαφέροντα')}</b><span>${escapeHtml(translateUiText(person.interests))}</span></div>
             <div class="habit-chips"><span>${person.gender}</span><span>${person.smoker}</span><span>${person.pets}</span><span>${person.schedule}</span><span>Clean: ${person.cleanliness}/5</span></div>
           </div>
         </article>
         <div class="swipe-actions"><button class="swipe-button pass" id="pass-button" aria-label="Pass">×</button><button class="swipe-button like" id="like-button" aria-label="Like">✓</button></div>
       </section>
     ` : `
-      <section class="empty-state"><div class="empty-icon">✓</div><h2>${txt('No more roommates. Change your filters.','Δεν υπάρχουν άλλα άτομα. Άλλαξε τα φίλτρα.')}</h2><button class="secondary-button" id="reset-discover">${txt('Start again','Ξεκίνα πάλι')}</button></section>
+      <section class="empty-state"><div class="empty-icon">✓</div><h2>${location ? txt('No roommates in this location','Δεν υπάρχουν συγκάτοικοι σε αυτή την περιοχή') : txt('No more roommates. Change your filters.','Δεν υπάρχουν άλλα άτομα. Άλλαξε τα φίλτρα.')}</h2><p>${location ? txt('Try another location or view everyone.','Δοκίμασε άλλη περιοχή ή δες όλους.') : txt('You have gone through the available profiles.','Έχεις δει όλα τα διαθέσιμα προφίλ.')}</p><button class="secondary-button" id="${location ? 'show-all-locations' : 'reset-discover'}">${txt(location ? 'Show all locations' : 'Start again', location ? 'Εμφάνιση όλων των τοποθεσιών' : 'Ξεκίνα πάλι')}</button></section>
     `}`
 }
 
 function renderMatches() {
   const matches = people.filter(person => state.matches.includes(person.id))
+  const choice = state.roommateChoice
   return `
     ${pageHeader(txt('Matches','Τα match μου'), `<span class="count-badge">${matches.length}</span>`)}
     ${matches.length ? `<section class="matches-list">${matches.map(person =>
-      `<button class="match-row" data-chat="${person.id}"><span class="match-initial">${escapeHtml(person.name[0])}</span><div><h3>${escapeHtml(person.name)}</h3><p>${escapeHtml(person.city)} · €${person.budget}/month</p></div><span class="chat-arrow">›</span></button>`
+      `<article class="match-row-card"><button class="match-row" data-chat="${person.id}"><span class="match-initial">${escapeHtml(person.name[0])}</span><div><h3>${escapeHtml(person.name)}</h3><p>${escapeHtml(locationLabel(person.city))} · €${formatNumber(person.budget)}/${txt('month','μήνα')}</p></div><span class="chat-arrow">›</span></button>${choice?.personId === person.id ? (
+        choice.status === 'waiting'
+          ? `<div class="roommate-status"><span>${choice.initiator === state.demoPerson ? txt(`Waiting for ${person.name} to accept`,`Περιμένουμε να αποδεχτεί η/ο ${person.name}`) : txt(`${state.profile.name || 'Alex'} chose you as a roommate`,`Η/ο ${state.profile.name || 'Alex'} σε διάλεξε για συγκάτοικο`)}</span>${choice.initiator === state.demoPerson ? `<button class="secondary-button" data-cancel-roommate="${person.id}">${txt('Cancel','Ακύρωση')}</button>` : `<div class="roommate-actions"><button class="primary-button" data-accept-roommate="${person.id}">${txt('Accept','Αποδοχή')}</button><button class="secondary-button" data-decline-roommate="${person.id}">${txt('Decline','Απόρριψη')}</button></div>`}</div>`
+          : choice.status === 'accepted'
+            ? `<div class="roommate-status success">${txt('You are now roommates!','Είστε πλέον συγκάτοικοι!')}</div>`
+            : ''
+      ) : choice ? '' : `<button class="secondary-button choose-roommate-button" data-choose-roommate="${person.id}">${txt('Choose as my roommate','Διάλεξε για συγκάτοικο')}</button>`}</article>`
     ).join('')}</section>` : `<section class="empty-state"><div class="empty-icon">♡</div><h2>No matches yet</h2><p>Like roommates who fit your profile.</p><button class="primary-button" id="go-discover">Discover roommates</button></section>`}`
 }
 
@@ -517,14 +948,16 @@ function renderHomes() {
   const city = document.querySelector<HTMLSelectElement>('#city-filter')?.value || 'All'
   const maxPrice = Number(document.querySelector<HTMLInputElement>('#price-filter')?.value || 1000)
   const filtered = allHomes().filter(home => (city === 'All' || home.city === city) && home.rent <= maxPrice)
+  const roommateAccepted = state.roommateChoice?.status === 'accepted'
   return `
     ${pageHeader('Homes', `<button class="trial-button" id="premium-button">${trialDaysLeft()}d trial</button>`)}
     <section class="homes-page">
-      <div class="filter-bar"><label>City<select id="city-filter"><option ${city === 'All' ? 'selected' : ''}>All</option><option ${city === 'Athens' ? 'selected' : ''}>Athens</option><option ${city === 'Thessaloniki' ? 'selected' : ''}>Thessaloniki</option></select></label><label>Up to €<input id="price-filter" type="range" min="500" max="1000" step="50" value="${maxPrice}"><small id="price-value">${maxPrice}</small></label></div>
+      ${!roommateAccepted ? `<div class="notice">${txt('Choose and accept a roommate before selecting a home or paying a deposit.','Διάλεξε και αποδέξου έναν συγκάτοικο πριν επιλέξεις σπίτι ή πληρώσεις προκαταβολή.')}</div>` : ''}
+      <div class="filter-bar"><label>${txt('City','Πόλη')}<select id="city-filter"><option value="All" ${city === 'All' ? 'selected' : ''}>All</option><option value="Athens" ${city === 'Athens' ? 'selected' : ''}>Athens</option><option value="Thessaloniki" ${city === 'Thessaloniki' ? 'selected' : ''}>Thessaloniki</option></select></label><label>${txt('Up to €','Έως €')}<input id="price-filter" type="range" min="500" max="1000" step="50" value="${maxPrice}"><small id="price-value">${formatNumber(maxPrice)}</small></label></div>
       <div class="home-list">${filtered.map(home => {
         const saved = state.savedHomes.includes(home.id)
         const chosen = state.chosenHome === home.id
-        return `<article class="home-card"><div class="home-photo-wrap"><img src="${home.photo}" alt="${escapeHtml(home.area)}"><span class="verified">✓ Verified listing</span><button class="save-button ${saved ? 'saved' : ''}" data-save="${home.id}" aria-label="Save home">♥</button></div><div class="home-info"><div><h3>${escapeHtml(home.area)}</h3><p>${home.city} · ${home.bedrooms} bedrooms</p></div><div class="rent"><strong>€${home.rent}</strong><span>/month</span></div></div><div class="home-footer"><span>Deposit €${home.deposit}</span><button class="choose-button ${chosen ? 'chosen' : ''}" data-choose="${home.id}" ${state.matches.length === 0 ? 'disabled' : ''}>${chosen ? 'Selected' : 'Choose together'}</button></div></article>`
+        return `<article class="home-card"><div class="home-photo-wrap"><img src="${home.photo}" alt="${escapeHtml(locationLabel(home.area))}"><span class="verified">✓ ${txt('Verified listing','Ελεγμένη αγγελία')}</span><button class="save-button ${saved ? 'saved' : ''}" data-save="${home.id}" aria-label="${txt('Save home','Αποθήκευση σπιτιού')}">♥</button></div><div class="home-info"><div><h3>${escapeHtml(locationLabel(home.area))}</h3><p>${escapeHtml(locationLabel(home.city))} · ${home.bedrooms} ${txt('bedrooms','υπνοδωμάτια')}</p></div><div class="rent"><strong>€${formatNumber(home.rent)}</strong><span>${txt('/month','/ μήνα')}</span></div></div><div class="home-footer"><span>${txt('Deposit','Εγγύηση')} €${formatNumber(home.deposit)}</span><button class="choose-button ${chosen ? 'chosen' : ''}" data-choose="${home.id}" ${!roommateAccepted ? 'disabled' : ''}>${chosen ? txt('Selected','Επιλέχθηκε') : txt('Choose together','Επιλογή μαζί')}</button></div></article>`
       }).join('') || '<div class="empty-state compact"><h2>No homes found</h2></div>'}</div>
     </section>`
 }
@@ -533,18 +966,27 @@ function renderMyHome() {
   if (!paidFeaturesUnlocked(true)) {
     return `${pageHeader('My Home')}<section class="empty-state"><div class="empty-icon">★</div><h2>Unlock My Home</h2><p>Your trial has ended. Subscribe for €3.99/month to access the shared dashboard.</p><button class="primary-button" id="premium-button">Subscribe €3.99/month</button></section>`
   }
-  if (!state.chosenHome || state.matches.length === 0) {
-    return `${pageHeader('My Home')}<section class="empty-state my-home-empty"><div class="empty-icon">⌂</div><h2>Your shared page starts here</h2><p>Match with a roommate and choose a home together.</p><button class="primary-button" id="go-homes">Browse homes</button></section>`
+  if (state.roommateChoice?.status !== 'accepted' || !state.chosenHome || state.matches.length === 0) {
+    return `${pageHeader('My Home')}<section class="empty-state my-home-empty"><div class="empty-icon">⌂</div><h2>${state.roommateChoice?.status === 'accepted' ? txt('Choose a home together','Επιλέξτε ένα σπίτι μαζί') : txt('Your shared page starts here','Η κοινή σας σελίδα ξεκινά εδώ')}</h2><p>${txt('Match with a roommate and choose a home together.','Βρες συγκάτοικο και επιλέξτε σπίτι μαζί.')}</p><button class="primary-button" id="go-homes">${txt('Browse homes','Περιήγηση σε σπίτια')}</button></section>`
   }
   const home = allHomes().find(item => item.id === state.chosenHome)!
   const match = people.find(person => state.matches.includes(person.id))!
+  const roommate = match
+  const meName = state.demoPerson === 'roommate' ? roommate.name : (state.profile.name || 'You')
+  const roommateName = state.demoPerson === 'roommate' ? (state.profile.name || 'You') : roommate.name
+  const depositAmount = state.sharedDeposit ?? home.deposit
+  const split = depositAmount / 2
+  const mePaid = state.depositPaidBy.includes(state.demoPerson)
+  const roommatePaid = state.depositPaidBy.includes(state.demoPerson === 'me' ? 'roommate' : 'me')
+  const totalPaid = depositAmount * ((Number(mePaid) + Number(roommatePaid)) / 2)
+  const depositComplete = mePaid && roommatePaid
   return `
     ${pageHeader('My Home')}
     <section class="my-home-page">
-      <div class="house-summary"><span class="house-icon">⌂</span><div><small>Living together in</small><h2>${escapeHtml(home.area)}, ${home.city}</h2><p>with ${escapeHtml(match.name)}</p></div></div>
-      <button class="owner-chat-button" id="owner-chat">Chat with owner · ${escapeHtml(home.owner)} ›</button>
-      <div class="deal-card"><h3>Rental agreement</h3><p>Deposit €${home.deposit} · App fee €${(home.deposit * 0.05).toFixed(2)}</p><button class="primary-button" id="pay-deposit" ${state.depositPaid ? 'disabled' : ''}>${state.depositPaid ? 'Deposit paid' : 'Pay deposit by bank card'}</button><div class="rented-confirm"><button id="tenant-rented" class="${state.tenantRented ? 'confirmed' : ''}">${state.tenantRented ? '✓ You confirmed rented' : 'Mark rented'}</button><button id="owner-rented" class="${state.ownerRented ? 'confirmed' : ''}">${state.ownerRented ? '✓ Owner confirmed rented' : 'Waiting for owner'}</button></div></div>
-      <div class="section-tabs"><button class="section-tab active" data-section="bills">Bills</button><button class="section-tab" data-section="groceries">Groceries</button><button class="section-tab" data-section="cleaning">Cleaning</button></div>
+      <div class="house-summary"><span class="house-icon">⌂</span><div><small>${txt('Living together in','Μένετε μαζί στην περιοχή')}</small><h2>${escapeHtml(locationLabel(home.area))}, ${escapeHtml(locationLabel(home.city))}</h2><p>${txt('with','με')} ${escapeHtml(match.name)}</p></div></div>
+      <button class="owner-chat-button" id="owner-chat">${txt('Chat with owner','Μίλα με τον ιδιοκτήτη')} · ${escapeHtml(home.owner)} ›</button>
+      <div class="deal-card"><h3>${txt('Split deposit','Μοιρασμένη προκαταβολή')}</h3><label class="deposit-amount-label">${txt('Deposit amount (€)','Ποσό εγγύησης (€)')}<input id="shared-deposit-amount" type="text" inputmode="decimal" value="${formatNumber(depositAmount,12)}" ${state.depositPaidBy.length ? 'disabled' : ''}></label><button class="secondary-button deposit-update" id="update-shared-deposit" ${state.depositPaidBy.length ? 'disabled' : ''}>${txt('Update deposit','Ενημέρωση εγγύησης')}</button><div class="deposit-status"><div><strong>${escapeHtml(meName)}</strong><b class="${mePaid ? 'paid' : 'unpaid'}">${mePaid ? txt('Paid','Πληρώθηκε') : txt('Not paid yet','Δεν έχει πληρωθεί ακόμα')}</b><span>€${formatNumber(split,12)}</span></div><div><strong>${escapeHtml(roommateName)}</strong><b class="${roommatePaid ? 'paid' : 'unpaid'}">${roommatePaid ? txt('Paid','Πληρώθηκε') : txt('Not paid yet','Δεν έχει πληρωθεί ακόμα')}</b><span>€${formatNumber(split,12)}</span></div></div><p class="deposit-total">${formatNumber(totalPaid,12)} ${txt('of','από')} €${formatNumber(depositAmount,12)} ${txt('paid','πληρώθηκε')}</p>${depositComplete ? `<h3 class="deposit-complete">${txt('Deposit complete!','Η προκαταβολή ολοκληρώθηκε!')}</h3>` : ''}<button class="primary-button" id="pay-deposit" ${depositComplete || state.depositPaidBy.includes(state.demoPerson) ? 'disabled' : ''}>${txt('Pay my part','Πλήρωσε το μερίδιό σου')} €${formatNumber(split,12)}</button></div>
+      <div class="section-tabs"><button class="section-tab active" data-section="bills">${txt('Bills','Λογαριασμοί')}</button><button class="section-tab" data-section="groceries">${txt('Groceries','Ψώνια')}</button><button class="section-tab" data-section="cleaning">${txt('Cleaning','Καθαριότητα')}</button></div>
       <div id="shared-section">${renderBills(match)}</div>
     </section>`
 }
@@ -553,19 +995,31 @@ function renderBills(match: Person) {
   const home = allHomes().find(item => item.id === state.chosenHome)!
   const rentShare = Math.round(home.rent / 2)
   const bills = state.bills.map(bill => bill.id === 'rent' ? { ...bill, amount: rentShare } : bill)
-  return `<div class="shared-card"><h3>Monthly split</h3>${bills.map(bill => {
+  return `<div class="shared-card"><h3>${txt('Monthly split','Μηνιαίος επιμερισμός')}</h3>${bills.map(bill => {
     const paid = state.billPaid.includes(bill.id)
-    return `<div class="bill-row editable-bill"><div class="bill-icon">${bill.name[0]}</div><div class="bill-name"><strong>${escapeHtml(bill.name)}</strong><span>Shared equally</span></div><label class="bill-amount">€<input type="number" min="0" data-bill-amount="${bill.id}" value="${bill.amount}" ${bill.id === 'rent' ? 'readonly' : ''}></label><button class="paid-toggle ${paid ? 'paid' : ''}" data-bill="${bill.id}">${paid ? 'Paid' : 'Mark paid'}</button><button class="bill-remove" data-remove-bill="${bill.id}" ${bill.id === 'rent' ? 'disabled' : ''} aria-label="Remove ${escapeHtml(bill.name)}">×</button></div>`
-  }).join('')}<div class="owes-row"><span>${escapeHtml(state.profile.name || 'You')} owes ${escapeHtml(match.name)}</span><strong>€${bills.reduce((total,bill)=>total+bill.amount,0)}</strong></div><form class="add-bill" id="add-bill-form"><input id="bill-name" placeholder="Bill name" maxlength="30"><input id="bill-amount" type="number" min="0" placeholder="€"><button type="submit">Add</button></form></div>`
+    const sampleNames: Record<string,string> = { rent: txt('Rent','Ενοίκιο'), electricity: txt('Electricity','Ρεύμα'), water: txt('Water','Νερό'), internet: txt('Internet','Ίντερνετ') }
+    return `<div class="bill-row editable-bill"><div class="bill-icon">${(sampleNames[bill.id] || bill.name)[0]}</div><div class="bill-name"><strong ${sampleNames[bill.id] ? '' : 'data-user-content'}>${escapeHtml(sampleNames[bill.id] || bill.name)}</strong><span>${txt('Shared equally','Μοιράζεται εξίσου')}</span></div><label class="bill-amount">€<input type="number" min="0" data-bill-amount="${bill.id}" value="${bill.amount}" ${bill.id === 'rent' ? 'readonly' : ''}></label><button class="paid-toggle ${paid ? 'paid' : ''}" data-bill="${bill.id}">${paid ? txt('Paid','Πληρώθηκε') : txt('Mark paid','Σήμανση ως πληρωμένο')}</button><button class="bill-remove" data-remove-bill="${bill.id}" ${bill.id === 'rent' ? 'disabled' : ''} aria-label="${txt('Remove','Αφαίρεση')} ${escapeHtml(bill.name)}">×</button></div>`
+  }).join('')}<div class="owes-row"><span data-user-content>${escapeHtml(state.profile.name || txt('You','Εσύ'))} ${txt('owes','χρωστάει')} <span data-user-content>${escapeHtml(match.name)}</span></span><strong>€${formatNumber(bills.reduce((total,bill)=>total+bill.amount,0))}</strong></div><form class="add-bill" id="add-bill-form"><input id="bill-name" placeholder="${txt('Bill name','Όνομα λογαριασμού')}" maxlength="30"><input id="bill-amount" type="number" min="0" placeholder="€"><button type="submit">${txt('Add','Προσθήκη')}</button></form></div>`
 }
 
 function renderGroceries() {
-  return `<div class="shared-card"><div class="shared-card-title"><h3>Shared list</h3><span>${state.groceries.filter(item => item.done).length}/${state.groceries.length}</span></div><div class="grocery-list">${state.groceries.map((item,index) => `<div class="grocery-row"><label><input type="checkbox" data-grocery="${index}" ${item.done ? 'checked' : ''}><span>${escapeHtml(item.name)}</span></label><button class="grocery-remove" data-remove-grocery="${index}" aria-label="Remove ${escapeHtml(item.name)}">×</button></div>`).join('')}</div><form class="add-grocery" id="grocery-form"><input id="grocery-name" placeholder="Add an item" maxlength="40"><button type="submit">Add</button></form></div>`
+  return `<div class="shared-card"><div class="shared-card-title"><h3>${txt('Shared list','Κοινή λίστα')}</h3><span>${state.groceries.filter(item => item.done).length}/${state.groceries.length}</span></div><div class="grocery-list">${state.groceries.map((item,index) => `<div class="grocery-row"><label><input type="checkbox" data-grocery="${index}" ${item.done ? 'checked' : ''}><span data-user-content>${escapeHtml(item.name)}</span></label><button class="grocery-remove" data-remove-grocery="${index}" aria-label="${txt('Remove','Αφαίρεση')} ${escapeHtml(item.name)}">×</button></div>`).join('')}</div><form class="add-grocery" id="grocery-form"><input id="grocery-name" placeholder="${txt('Add an item','Πρόσθεσε κάτι')}" maxlength="40"><button type="submit">${txt('Add','Προσθήκη')}</button></form></div>`
+}
+
+function dayLabel(day: string) {
+  const greek: Record<string,string> = { Monday:'Δευτέρα', Tuesday:'Τρίτη', Wednesday:'Τετάρτη', Thursday:'Πέμπτη', Friday:'Παρασκευή', Saturday:'Σάββατο', Sunday:'Κυριακή' }
+  return txt(day, greek[day] || day)
 }
 
 function renderCleaning(match: Person) {
-  const cleaningName = state.cleaning.turn === 'you' ? (state.profile.name || 'You') : match.name
-  return `<div class="shared-card cleaning-card"><div class="turn-avatars"><div>${escapeHtml((state.profile.name || 'You')[0].toUpperCase())}</div><span>⇄</span><div>${escapeHtml(match.name[0])}</div></div><small>THIS WEEK’S TURN</small><h3>${escapeHtml(cleaningName)} cleans</h3><div class="cleaning-editor"><label>Task<input id="cleaning-task" value="${escapeHtml(state.cleaning.task)}"></label><label>Due<select id="cleaning-due"><option ${state.cleaning.due === 'Monday' ? 'selected' : ''}>Monday</option><option ${state.cleaning.due === 'Wednesday' ? 'selected' : ''}>Wednesday</option><option ${state.cleaning.due === 'Friday' ? 'selected' : ''}>Friday</option><option ${state.cleaning.due === 'Sunday' ? 'selected' : ''}>Sunday</option></select></label></div><button class="secondary-button" id="save-cleaning">Save cleaning choice</button><button class="text-button" id="swap-cleaning">Swap turn</button></div>`
+  const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
+  const meName = state.demoPerson === 'roommate' ? match.name : (state.profile.name || 'You')
+  const roommateName = state.demoPerson === 'roommate' ? (state.profile.name || 'You') : match.name
+  const grouped = days.map(day => {
+    const chores = state.chores.filter(chore => chore.days.includes(day))
+    return chores.length ? `<section class="chore-day"><h4>${dayLabel(day)}</h4>${chores.map(chore => `<div class="chore-row ${chore.done ? 'done' : ''}"><label><input type="checkbox" data-chore-done="${chore.id}" ${chore.done ? 'checked' : ''}><span data-user-content>${escapeHtml(chore.title)}</span></label><small data-user-content>${chore.assignee === state.demoPerson ? escapeHtml(meName) : escapeHtml(roommateName)}</small><button data-edit-chore="${chore.id}" aria-label="${txt('Edit chore','Επεξεργασία δουλειάς')}">✎</button><button data-delete-chore="${chore.id}" aria-label="${txt('Delete chore','Διαγραφή δουλειάς')}">×</button></div>`).join('')}</section>` : ''
+  }).join('')
+  return `<div class="shared-card chores-card"><div class="shared-card-title"><h3>${txt('House chores','Οικιακές δουλειές')}</h3></div>${grouped || `<p class="muted">${txt('No chores yet. Add the first one below.','Δεν υπάρχουν δουλειές ακόμα. Πρόσθεσε την πρώτη παρακάτω.')}</p>`}<form class="chore-form" id="chore-form"><input id="chore-title" placeholder="${txt('Chore','Δουλειά')}" maxlength="60"><select id="chore-assignee"><option value="me">${escapeHtml(meName)}</option><option value="roommate">${escapeHtml(roommateName)}</option></select><div class="chore-days">${days.map(day => `<label><input type="checkbox" name="chore-day" value="${day}"><span>${dayLabel(day)}</span></label>`).join('')}</div><button class="primary-button" type="submit">${txt('Add chore','Πρόσθεσε δουλειά')}</button></form></div>`
 }
 
 function bindSubscriptionBanner() {
@@ -651,13 +1105,45 @@ function openModal(html: string) {
   const modal = document.createElement('div')
   modal.className = 'modal-backdrop'
   modal.innerHTML = html
+  translateSurface(modal)
   document.body.appendChild(modal)
   modal.querySelector('#modal-close')?.addEventListener('click', () => modal.remove())
   modal.addEventListener('click', event => { if (event.target === modal) modal.remove() })
 }
 
+function openMarkRented(home: Home) {
+  if (!state.depositPaidBy.includes('me') || !state.depositPaidBy.includes('roommate')) {
+    alert(txt('Both roommates must complete their deposit parts first.','Πρέπει να ολοκληρώσουν και οι δύο το μερίδιο της προκαταβολής πρώτα.'))
+    return
+  }
+  const deposit = state.sharedDeposit ?? home.deposit
+  openModal(`<div class="modal"><button class="modal-close" id="modal-close">×</button><h2>${txt('Are you sure this home has been rented?','Είσαι σίγουρος/η ότι ενοικιάστηκε αυτό το σπίτι;')}</h2><p>${txt('Confirm the final deposit.','Επιβεβαίωσε την τελική εγγύηση.')} €${formatNumber(deposit,4)}</p><button class="primary-button" id="confirm-rented">${txt('Confirm','Επιβεβαίωση')}</button></div>`)
+  document.querySelector('#confirm-rented')?.addEventListener('click', () => {
+    const commission = Math.round(deposit * 0.05 * 100) / 100
+    const ownerKeeps = Math.round((deposit - commission) * 100) / 100
+    document.querySelector('.modal-backdrop')?.remove()
+    openModal(`<div class="modal commission-modal"><h2>${txt('Rental completed','Η ενοικίαση ολοκληρώθηκε')}</h2><div class="commission-summary"><div><span>${txt('Deposit','Εγγύηση')}</span><strong>€${formatNumber(deposit,4)}</strong></div><div><span>${txt('5% commission','Προμήθεια 5%')}</span><strong>€${formatNumber(commission)}</strong></div><div><span>${txt('Owner keeps','Στον ιδιοκτήτη μένουν')}</span><strong>€${formatNumber(ownerKeeps)}</strong></div></div><button class="primary-button" id="commission-ok">OK</button></div>`)
+    document.querySelector('#commission-ok')?.addEventListener('click', () => {
+      if (!home.commissionCharged) {
+        home.deposit = deposit
+        home.rented = true
+        home.commissionCharged = true
+        state.ownerRented = true
+        state.ownerPremium = false
+        state.paymentHistory.push({ id: `${Date.now()}`, homeId: home.id, amount: deposit, commission, ownerKeeps, date: new Date().toISOString() })
+        state.role = 'tenant'
+        state.tab = 'myhome'
+        state.demoPerson = 'me'
+        save()
+      }
+      document.querySelector('.modal-backdrop')?.remove()
+      render()
+    })
+  })
+}
+
 function openMatch(person: Person) {
-  openModal(`<div class="modal match-modal"><div class="match-hearts"><span class="match-initial large">${escapeHtml((state.profile.name || 'You')[0].toUpperCase())}</span><b>✓</b><span class="match-initial large">${escapeHtml(person.name[0])}</span></div><h2>${txt('It’s a match!','Ταιριάξατε!')}</h2><p>You and ${escapeHtml(person.name)} liked each other.</p><button class="primary-button" id="open-chat">Say hello</button><button class="text-button" id="keep-discovering">Keep discovering</button></div>`)
+  openModal(`<div class="modal match-modal"><div class="match-hearts"><span class="match-initial large">${escapeHtml((state.profile.name || 'You')[0].toUpperCase())}</span><b>✓</b><span class="match-initial large">${escapeHtml(person.name[0])}</span></div><h2>${txt('It’s a match!','Ταιριάξατε!')}</h2><p>${txt('You and','Εσύ και')} ${escapeHtml(person.name)} ${txt('liked each other.','κάνατε like ο ένας στον άλλο.')}</p><button class="primary-button" id="open-chat">${txt('Say hello','Πες ένα γεια')}</button><button class="text-button" id="keep-discovering">${txt('Keep discovering','Συνέχισε την αναζήτηση')}</button></div>`)
   document.querySelector('#keep-discovering')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
   document.querySelector('#open-chat')?.addEventListener('click', () => {
     document.querySelector('.modal-backdrop')?.remove(); state.tab = 'matches'; render(); openChat(person)
@@ -665,44 +1151,106 @@ function openMatch(person: Person) {
 }
 
 function openChat(person: Person) {
-  if (!state.chats[person.id]) state.chats[person.id] = []
-  openModal(`<section class="chat-modal"><header class="chat-header"><button id="chat-close" aria-label="Close">‹</button><span class="match-initial">${escapeHtml(person.name[0])}</span><div><strong>${escapeHtml(person.name)}</strong><span>Online</span></div></header><div class="chat-messages" id="chat-messages">${state.chats[person.id].map(text => `<div class="chat-bubble mine">${escapeHtml(text)}</div>`).join('') || `<div class="chat-bubble theirs">Hi! I’d love to find a place in ${escapeHtml(person.city)}.</div>`}</div><form class="chat-form" id="chat-form"><input id="chat-input" placeholder="Write a message" maxlength="300"><button type="submit" aria-label="Send">➤</button></form></section>`)
+  const raw = state.chats[person.id] as unknown
+  if (!Array.isArray(raw) || !raw.every(item => typeof item === 'object')) state.chats[person.id] = []
+  else state.chats[person.id] = (raw as (ChatMessage | string)[]).map(item =>
+    typeof item === 'string' ? { text: item, sender: 'me' as const } : item
+  )
+  const messages = state.chats[person.id]
+  if (!messages.length) messages.push({ text: state.language === 'GR' ? `Γεια! Θα ήθελα πολύ να βρω σπίτι στην ${locationLabel(person.city)}.` : `Hi! I’d love to find a place in ${person.city}.`, sender: 'them', senderName: person.name })
+  const meName = state.profile.name || 'You'
+  const renderMessages = () => messages.map(message => {
+    const mine = state.demoPerson === 'roommate'
+      ? message.sender === 'them'
+      : message.sender === 'me' || message.sender === 'tenant'
+    const name = mine
+      ? (state.demoPerson === 'roommate' ? person.name : meName)
+      : (state.demoPerson === 'roommate' ? meName : (message.senderName || person.name))
+    return `<div class="chat-message ${mine ? 'mine' : 'theirs'}">${mine ? '' : `<small data-user-content>${escapeHtml(name)}</small>`}<div class="chat-bubble ${mine ? 'mine' : 'theirs'}" data-user-content>${escapeHtml(message.text)}</div></div>`
+  }).join('')
+  openModal(`<section class="chat-modal"><header class="chat-header"><button id="chat-close" aria-label="Close">‹</button><span class="match-initial">${escapeHtml(person.name[0])}</span><div><strong>${escapeHtml(person.name)}</strong><span>Online</span></div></header><div class="chat-messages" id="chat-messages">${renderMessages()}</div><form class="chat-form" id="chat-form"><input id="chat-input" placeholder="${txt('Write a message','Γράψε ένα μήνυμα')}" maxlength="300"><button type="submit" aria-label="${txt('Send','Αποστολή')}">➤</button></form></section>`)
   document.querySelector('#chat-close')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
   document.querySelector('#chat-form')?.addEventListener('submit', event => {
     event.preventDefault()
     const input = document.querySelector<HTMLInputElement>('#chat-input')!
     const text = input.value.trim()
     if (!text) return
-    state.chats[person.id].push(text); save()
-    const messages = document.querySelector('#chat-messages')!
-    messages.insertAdjacentHTML('beforeend', `<div class="chat-bubble mine">${escapeHtml(text)}</div>`)
+    messages.push({ text, sender: state.demoPerson === 'roommate' ? 'them' : 'me', senderName: state.demoPerson === 'roommate' ? person.name : meName }); save()
+    const messagesEl = document.querySelector('#chat-messages')!
+    messagesEl.insertAdjacentHTML('beforeend', `<div class="chat-message mine"><div class="chat-bubble mine" data-user-content>${escapeHtml(text)}</div></div>`)
     input.value = ''
     setTimeout(() => {
-      const reply = ['That sounds great!', `I’m looking in ${person.city} too.`, 'When could we talk more?', 'I can help with groceries and cleaning!'][Math.floor(Math.random() * 4)]
-      state.chats[person.id].push(reply); save()
-      messages.insertAdjacentHTML('beforeend', `<div class="chat-bubble theirs">${escapeHtml(reply)}</div>`)
-      messages.scrollTop = messages.scrollHeight
+      const englishReplies = ['That sounds great!', `I’m looking in ${person.city} too.`, 'When could we talk more?', 'I can help with groceries and cleaning!']
+      const greekReplies = ['Ακούγεται τέλεια!', `Κι εγώ ψάχνω στην ${locationLabel(person.city)}.`, 'Πότε θα μπορούσαμε να τα πούμε;', 'Μπορώ να βοηθήσω με τα ψώνια και την καθαριότητα!']
+      const reply = (state.language === 'GR' ? greekReplies : englishReplies)[Math.floor(Math.random() * 4)]
+      messages.push({ text: reply, sender: state.demoPerson === 'roommate' ? 'me' : 'them', senderName: state.demoPerson === 'roommate' ? meName : person.name }); save()
+      messagesEl.insertAdjacentHTML('beforeend', `<div class="chat-message theirs"><small data-user-content>${escapeHtml(person.name)}</small><div class="chat-bubble theirs" data-user-content>${escapeHtml(reply)}</div></div>`)
+      messagesEl.scrollTop = messagesEl.scrollHeight
     }, 700)
   })
 }
 
 function openOwnerChat(home: Home) {
-  openModal(`<section class="chat-modal"><header class="chat-header"><button id="chat-close">‹</button><span class="match-initial">O</span><div><strong>${escapeHtml(home.owner)}</strong><span>Listing owner</span></div></header><div class="chat-messages"><div class="chat-bubble theirs">Hello! We’re interested in ${escapeHtml(home.area)}.</div><div class="chat-bubble mine">The deposit is €${home.deposit}. Is it available?</div></div><form class="chat-form"><input placeholder="Write a message"><button type="submit">➤</button></form></section>`)
+  if (home.rented) {
+    openModal(`<div class="modal"><button class="modal-close" id="modal-close">×</button><h2>${txt('This home is rented','Αυτό το σπίτι ενοικιάστηκε')}</h2><p>${txt('New messages are not available for rented homes.','Δεν είναι διαθέσιμα νέα μηνύματα για ενοικιασμένα σπίτια.')}</p></div>`)
+    return
+  }
+  const key = home.id
+  const raw = state.ownerChats[key] as unknown
+  if (!Array.isArray(raw) || !raw.every(item => typeof item === 'object')) {
+    state.ownerChats[key] = [
+      { text: state.language === 'GR' ? `Γεια σας! Ενδιαφερόμαστε για την περιοχή ${locationLabel(home.area)}.` : `Hello! We’re interested in ${home.area}.`, sender: 'tenant', senderName: state.profile.name || 'Alex' },
+      { text: state.language === 'GR' ? `Η εγγύηση είναι €${formatNumber(home.deposit)}. Είναι διαθέσιμο;` : `The deposit is €${home.deposit}. Is it available?`, sender: 'tenant', senderName: state.profile.name || 'Alex' },
+      { text: state.language === 'GR' ? 'Ναι, το σπίτι είναι διαθέσιμο.' : 'Yes, the home is available.', sender: 'owner', senderName: home.owner }
+    ]
+  }
+  const messages = state.ownerChats[key]
+  const isOwnerView = state.role === 'owner'
+  const renderMessages = () => messages.map(message => {
+    const mine = isOwnerView ? message.sender === 'owner' : message.sender === 'tenant'
+    return `<div class="chat-message ${mine ? 'mine' : 'theirs'}">${mine ? '' : `<small data-user-content>${escapeHtml(message.senderName || (message.sender === 'owner' ? home.owner : 'Tenant'))}</small>`}<div class="chat-bubble ${mine ? 'mine' : 'theirs'}" data-user-content>${escapeHtml(message.text)}</div></div>`
+  }).join('')
+  openModal(`<section class="chat-modal"><header class="chat-header"><button id="chat-close">‹</button><span class="match-initial">O</span><div><strong>${escapeHtml(home.owner)}</strong><span>${txt('Listing owner','Ιδιοκτήτης αγγελίας')}</span></div></header><div class="chat-messages" id="owner-chat-messages">${renderMessages()}</div><form class="chat-form" id="owner-chat-form"><input id="owner-chat-input" placeholder="${txt('Write a message','Γράψε ένα μήνυμα')}" maxlength="300"><button type="submit" aria-label="${txt('Send','Αποστολή')}">➤</button></form></section>`)
   document.querySelector('#chat-close')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
+  document.querySelector('#owner-chat-form')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const input = document.querySelector<HTMLInputElement>('#owner-chat-input')!
+    const text = input.value.trim()
+    if (!text) return
+    const sender = isOwnerView ? 'owner' : 'tenant'
+    messages.push({ text, sender, senderName: isOwnerView ? home.owner : (state.profile.name || 'Tenant') })
+    save()
+    const el = document.querySelector('#owner-chat-messages')!
+    el.insertAdjacentHTML('beforeend', `<div class="chat-message mine"><div class="chat-bubble mine" data-user-content>${escapeHtml(text)}</div></div>`)
+    input.value = ''
+    el.scrollTop = el.scrollHeight
+  })
 }
 
 function openDeposit(home: Home) {
-  openModal(`<div class="modal payment-modal"><button class="modal-close" id="modal-close">×</button><h2>Pay the deposit</h2><p>Deposit for ${escapeHtml(home.area)}: <strong>€${home.deposit}</strong></p><div class="fee-row"><span>Roomie fee (5%)</span><strong>€${(home.deposit * 0.05).toFixed(2)}</strong></div><label>Card number<input id="card-number" inputmode="numeric" maxlength="19" placeholder="4242 4242 4242 4242"></label><div class="form-row"><label>Expiry<input id="card-expiry" placeholder="MM/YY"></label><label>CVC<input id="card-cvc" inputmode="numeric" maxlength="4" placeholder="123"></label></div><button class="primary-button" id="confirm-payment">Confirm demo payment</button><small>Demo only — card details are not saved or sent.</small></div>`)
+  if (state.roommateChoice?.status !== 'accepted') return
+  if (state.homeAgreement.me !== state.homeAgreement.roommate || state.homeAgreement.me !== home.id) {
+    alert(txt('Both roommates must choose the same home first.','Πρέπει να επιλέξετε και οι δύο το ίδιο σπίτι πρώτα.'))
+    return
+  }
+  const deposit = state.sharedDeposit ?? home.deposit
+  const split = deposit / 2
+  openModal(`<div class="modal payment-modal"><button class="modal-close" id="modal-close">×</button><h2>${txt('Pay my part','Πλήρωσε το μερίδιο μου')}</h2><p>${txt('Full deposit','Πλήρης προκαταβολή')}: <strong>€${formatNumber(deposit,12)}</strong></p><div class="fee-row"><span>${txt('Your part','Το μερίδιο σου')}</span><strong>€${formatNumber(split,12)}</strong></div><label>${txt('Card number','Αριθμός κάρτας')}<input id="card-number" inputmode="numeric" maxlength="19" placeholder="4242 4242 4242 4242"></label><div class="form-row"><label>Expiry<input id="card-expiry" placeholder="MM/YY"></label><label>CVC<input id="card-cvc" inputmode="numeric" maxlength="4" placeholder="123"></label></div><button class="primary-button" id="confirm-payment">${txt('Confirm demo payment','Επιβεβαίωση δοκιμαστικής πληρωμής')}</button><small>${txt('Demo only — card details are not saved or sent.','Μόνο demo — τα στοιχεία κάρτας δεν αποθηκεύονται.')}</small></div>`)
   document.querySelector('#confirm-payment')?.addEventListener('click', () => {
     const card = document.querySelector<HTMLInputElement>('#card-number')!.value.replace(/\s/g, '')
-    if (card.length < 12) { alert('Enter a demo card number.'); return }
-    state.depositPaid = true; state.tenantRented = true; state.ownerRented = true; save()
+    if (card.length < 12) { alert(txt('Enter a demo card number.','Βάλε έναν δοκιμαστικό αριθμό κάρτας.')); return }
+    const payer = state.demoPerson === 'roommate' ? 'roommate' : 'me'
+    if (!state.depositPaidBy.includes(payer)) state.depositPaidBy.push(payer)
+    state.depositPaid = state.depositPaidBy.length === 2
+    home.deposit = deposit
+    save()
     document.querySelector('.modal-backdrop')?.remove(); render()
   })
 }
 
 function bindTenant() {
   bindLanguageButtons()
+  bindLocationFields('profile-city','profile-area')
   document.querySelector('#profile-subscribe')?.addEventListener('click', openPremium)
   document.querySelector('#end-trial-demo')?.addEventListener('click', () => {
     state.trialEndedDemo = true
@@ -751,9 +1299,27 @@ function bindTenant() {
     render()
   })
   document.querySelector('#location-search')?.addEventListener('input', event => {
-    state.locationSearch = (event.target as HTMLInputElement).value; render()
+    state.locationSearch = (event.target as HTMLInputElement).value
+    render()
   })
   document.querySelector('#clear-location')?.addEventListener('click', () => { state.locationSearch = ''; render() })
+  document.querySelectorAll<HTMLElement>('[data-location]').forEach(button => button.addEventListener('click', () => {
+    const [city, area] = (button.dataset.location || '|').split('|')
+    state.locationSearch = `${city}${area ? ` ${area}` : ''}`
+    save()
+    render()
+  }))
+  document.querySelector('#add-location')?.addEventListener('click', () => {
+    const value = state.locationSearch.trim()
+    if (!value) return
+    const already = state.locations.some(item => normalizeSearch(item.city) === normalizeSearch(value) || normalizeSearch(item.area) === normalizeSearch(value))
+    if (!already) {
+      state.locations.push({ city: value, area: value })
+      save()
+    }
+    render()
+  })
+  document.querySelector('#show-all-locations')?.addEventListener('click', () => { state.locationSearch = ''; render() })
   document.querySelector('#like-button')?.addEventListener('click', () => actOnPerson(true))
   document.querySelector('#pass-button')?.addEventListener('click', () => actOnPerson(false))
   const card = document.querySelector('#person-card')
@@ -768,19 +1334,69 @@ function bindTenant() {
   document.querySelectorAll<HTMLElement>('[data-chat]').forEach(row => row.addEventListener('click', () => {
     const person = people.find(item => item.id === Number(row.dataset.chat)); if (person) openChat(person)
   }))
+  document.querySelectorAll<HTMLElement>('[data-choose-roommate]').forEach(button => button.addEventListener('click', () => {
+    const personId = Number(button.dataset.chooseRoommate)
+    const person = people.find(item => item.id === personId)
+    if (!person) return
+    openModal(`<div class="modal"><h2>${txt(`Choose ${person.name} as your roommate?`,`Να διαλέξεις τον/την ${person.name} ως συγκάτοικο;`)}</h2><p>${txt('Your choice will be sent for acceptance.','Η επιλογή σου θα σταλεί για αποδοχή.')}</p><button class="primary-button" id="confirm-roommate-choice">${txt('Confirm','Επιβεβαίωση')}</button><button class="text-button" id="cancel-roommate-choice">${txt('Cancel','Ακύρωση')}</button></div>`)
+    document.querySelector('#confirm-roommate-choice')?.addEventListener('click', () => {
+      state.roommateChoice = { personId, status: 'waiting', initiator: state.demoPerson }
+      save()
+      document.querySelector('.modal-backdrop')?.remove()
+      render()
+    })
+    document.querySelector('#cancel-roommate-choice')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
+  }))
+  document.querySelectorAll<HTMLElement>('[data-cancel-roommate]').forEach(button => button.addEventListener('click', () => {
+    state.roommateChoice = null
+    save()
+    render()
+  }))
+  document.querySelectorAll<HTMLElement>('[data-accept-roommate]').forEach(button => button.addEventListener('click', () => {
+    if (!state.roommateChoice) return
+    state.roommateChoice.status = 'accepted'
+    save()
+    openModal(`<div class="modal"><div class="empty-icon">✓</div><h2>${txt('You are now roommates!','Είστε πλέον συγκάτοικοι!')}</h2><button class="primary-button" id="roommate-done">OK</button></div>`)
+    document.querySelector('#roommate-done')?.addEventListener('click', () => { document.querySelector('.modal-backdrop')?.remove(); render() })
+  }))
+  document.querySelectorAll<HTMLElement>('[data-decline-roommate]').forEach(button => button.addEventListener('click', () => {
+    state.roommateChoice = { ...state.roommateChoice!, status: 'declined' }
+    save()
+    render()
+  }))
   document.querySelector('#city-filter')?.addEventListener('change', render)
   document.querySelector('#price-filter')?.addEventListener('change', render)
   document.querySelectorAll<HTMLElement>('[data-save]').forEach(button => button.addEventListener('click', () => {
     const id = Number(button.dataset.save); state.savedHomes = state.savedHomes.includes(id) ? state.savedHomes.filter(item => item !== id) : [...state.savedHomes,id]; save(); render()
   }))
   document.querySelectorAll<HTMLElement>('[data-choose]').forEach(button => button.addEventListener('click', () => {
-    state.chosenHome = Number(button.dataset.choose); save(); render()
+    if (state.roommateChoice?.status !== 'accepted') return
+    const id = Number(button.dataset.choose)
+    const key = state.demoPerson === 'roommate' ? 'roommate' : 'me'
+    state.homeAgreement[key] = id
+    if (state.homeAgreement.me === id && state.homeAgreement.roommate === id) state.chosenHome = id
+    else if (key === 'me') openModal(`<div class="modal"><h2>${txt('Waiting for roommate','Περιμένουμε τον συγκάτοικο')}</h2><p>${txt('Your roommate must choose the same home.','Ο συγκάτοικός σου πρέπει να διαλέξει το ίδιο σπίτι.')}</p><button class="primary-button" id="agreement-ok">OK</button></div>`)
+    else openModal(`<div class="modal"><h2>${txt('Waiting for roommate','Περιμένουμε τον συγκάτοικο')}</h2><p>${txt('You must both choose the same home.','Πρέπει να διαλέξετε και οι δύο το ίδιο σπίτι.')}</p><button class="primary-button" id="agreement-ok">OK</button></div>`)
+    document.querySelector('#agreement-ok')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
+    save()
+    render()
   }))
   document.querySelector('#owner-chat')?.addEventListener('click', () => {
     const home = allHomes().find(item => item.id === state.chosenHome); if (home) openOwnerChat(home)
   })
   document.querySelector('#pay-deposit')?.addEventListener('click', () => {
     const home = allHomes().find(item => item.id === state.chosenHome); if (home) openDeposit(home)
+  })
+  document.querySelector('#update-shared-deposit')?.addEventListener('click', () => {
+    const input = document.querySelector<HTMLInputElement>('#shared-deposit-amount')!
+    const amount = parseAmount(input.value)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      alert(txt('Enter a deposit greater than 0.','Πληκτρολόγησε εγγύηση μεγαλύτερη από 0.'))
+      return
+    }
+    state.sharedDeposit = amount
+    save()
+    render()
   })
   document.querySelector('#tenant-rented')?.addEventListener('click', () => { state.tenantRented = !state.tenantRented; save(); render() })
   document.querySelector('#owner-rented')?.addEventListener('click', () => { state.ownerRented = !state.ownerRented; save(); render() })
@@ -790,11 +1406,20 @@ function bindTenant() {
 function actOnPerson(liked: boolean) {
   const person = nextPerson()
   if (!person) return
+  if (state.liked.includes(person.id) || state.passed.includes(person.id)) return
   if (liked) {
     state.liked.push(person.id)
-    if (person.likesBack) { state.matches.push(person.id); save(); render(); openMatch(person); return }
-  } else state.passed.push(person.id)
-  save(); render()
+    if (!state.matches.includes(person.id) && person.likesBack) state.matches.push(person.id)
+    save()
+    render()
+    if (person.likesBack) openMatch(person)
+    else openModal(`<div class="modal"><div class="empty-icon">✓</div><h2>${txt('Like sent','Το like στάλθηκε')}</h2><p>${escapeHtml(person.name)} ${txt('received your like.','πήρε το like σου.')}</p><button class="primary-button" id="like-sent-next">${txt('Next person','Επόμενο άτομο')}</button></div>`)
+    document.querySelector('#like-sent-next')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
+    return
+  }
+  state.passed.push(person.id)
+  save()
+  render()
 }
 
 function bindSharedTabs() {
@@ -856,44 +1481,111 @@ function bindSharedEvents(match: Person) {
     state.groceries.push({ name, done: false }); save()
     document.querySelector('#shared-section')!.innerHTML = renderGroceries(); bindSharedEvents(match)
   })
-  document.querySelector('#swap-cleaning')?.addEventListener('click', () => {
-    state.cleaning.turn = state.cleaning.turn === 'you' ? 'match' : 'you'
+  document.querySelector('#chore-form')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const title = document.querySelector<HTMLInputElement>('#chore-title')!.value.trim()
+    const selectedAssignee = document.querySelector<HTMLSelectElement>('#chore-assignee')!.value as 'me' | 'roommate'
+    const assignee = selectedAssignee === 'me' ? state.demoPerson : state.demoPerson === 'me' ? 'roommate' : 'me'
+    const days = [...document.querySelectorAll<HTMLInputElement>('input[name="chore-day"]:checked')].map(input => input.value)
+    if (!title || !days.length) {
+      alert(txt('Enter a chore and choose at least one day.','Γράψε τη δουλειά και διάλεξε τουλάχιστον μία ημέρα.'));
+      return
+    }
+    state.chores.push({ id: Date.now(), title, assignee, days, done: false })
     save()
     document.querySelector('#shared-section')!.innerHTML = renderCleaning(match)
     bindSharedEvents(match)
   })
-  document.querySelector('#save-cleaning')?.addEventListener('click', () => {
-    state.cleaning.task = document.querySelector<HTMLInputElement>('#cleaning-task')!.value.trim() || 'General cleaning'
-    state.cleaning.due = document.querySelector<HTMLSelectElement>('#cleaning-due')!.value
+  document.querySelectorAll<HTMLInputElement>('[data-chore-done]').forEach(input => input.addEventListener('change', () => {
+    const chore = state.chores.find(item => item.id === Number(input.dataset.choreDone))
+    if (chore) chore.done = input.checked
     save()
-  })
+    document.querySelector('#shared-section')!.innerHTML = renderCleaning(match)
+    bindSharedEvents(match)
+  }))
+  document.querySelectorAll<HTMLElement>('[data-delete-chore]').forEach(button => button.addEventListener('click', () => {
+    state.chores = state.chores.filter(chore => chore.id !== Number(button.dataset.deleteChore))
+    save()
+    document.querySelector('#shared-section')!.innerHTML = renderCleaning(match)
+    bindSharedEvents(match)
+  }))
+  document.querySelectorAll<HTMLElement>('[data-edit-chore]').forEach(button => button.addEventListener('click', () => {
+    const chore = state.chores.find(item => item.id === Number(button.dataset.editChore))
+    if (!chore) return
+    const title = prompt(txt('Edit chore','Επεξεργασία δουλειάς'), chore.title)?.trim()
+    if (title) chore.title = title
+    const currentAssignee = chore.assignee === state.demoPerson ? txt('Me','Εγώ') : txt('Roommate','Συγκάτοικος')
+    const assignee = prompt(txt('Assign to Me or Roommate','Ανάθεση σε εμένα ή στον συγκάτοικο'), currentAssignee)?.trim()
+    if (assignee === txt('Me','Εγώ')) chore.assignee = state.demoPerson
+    else if (assignee === txt('Roommate','Συγκάτοικος')) chore.assignee = state.demoPerson === 'me' ? 'roommate' : 'me'
+    const days = prompt(txt('Days (comma-separated)','Ημέρες (χωρισμένες με κόμμα)'), chore.days.map(dayLabel).join(', '))
+    if (days) {
+      const valid = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
+      chore.days = days.split(',').map(day => day.trim()).flatMap(day => valid.filter(value => dayLabel(value) === day || value === day))
+    }
+    save()
+    document.querySelector('#shared-section')!.innerHTML = renderCleaning(match)
+    bindSharedEvents(match)
+  }))
 }
 
 function renderOwner() {
   if (state.ownerTab === 'messages') return renderOwnerMessages()
   if (state.ownerTab === 'notifications') return renderOwnerNotifications()
   if (state.ownerTab === 'deals') return renderOwnerDeals()
+  if (state.ownerTab === 'listings') return renderOwnerListings()
   return renderOwnerProfile()
+}
+
+function renderOwnerListings() {
+  const f = state.ownerListingFilters
+  let filtered = allHomes().filter(home =>
+    (f.city === 'All' || home.city === f.city) &&
+    (f.area === 'All' || home.area === f.area) &&
+    home.rent <= f.maxPrice &&
+    (f.bedrooms === 'All' || home.bedrooms === Number(f.bedrooms))
+  )
+  if (f.sort === 'lowest') filtered = [...filtered].sort((a,b) => a.rent-b.rent)
+  if (f.sort === 'highest') filtered = [...filtered].sort((a,b) => b.rent-a.rent)
+  if (f.sort === 'newest') filtered = [...filtered].sort((a,b) => (b.createdAt || b.id)-(a.createdAt || a.id))
+  const average = filtered.length ? filtered.reduce((sum,home) => sum+home.rent,0)/filtered.length : 0
+  return `
+    ${pageHeader(txt('Listings','Αγγελίες'))}
+    <section class="homes-page owner-market">
+      <div class="listing-summary"><strong>${txt('Average rent','Μέσο ενοίκιο')}: €${average.toFixed(0)}</strong><span>${filtered.length} ${txt('homes','σπίτια')}</span></div>
+      <div class="filter-bar owner-filter-bar">
+        <label>${txt('City','Πόλη')}<select id="owner-listings-city">${cityOptions(f.city,true).replace('<option value="">Select</option>','')}</select></label>
+        <label>${txt('Area','Περιοχή')}<select id="owner-listings-area">${areaOptions(f.city === 'All' ? '' : f.city,f.area,true)}</select></label>
+        <label>${txt('Maximum rent','Μέγιστο ενοίκιο')}<input id="owner-listings-price" type="range" min="500" max="1500" step="50" value="${f.maxPrice}"><small>€${f.maxPrice}</small></label>
+        <label>${txt('Bedrooms','Υπνοδωμάτια')}<select id="owner-listings-bedrooms"><option value="All">${txt('All','Όλα')}</option>${[1,2,3,4,5].map(n => `<option value="${n}" ${f.bedrooms === String(n) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>
+      <label class="sort-label">${txt('Sort','Ταξινόμηση')}<select id="owner-listings-sort"><option value="newest" ${f.sort === 'newest' ? 'selected' : ''}>${txt('Newest','Νεότερα')}</option><option value="lowest" ${f.sort === 'lowest' ? 'selected' : ''}>${txt('Lowest price','Χαμηλότερη τιμή')}</option><option value="highest" ${f.sort === 'highest' ? 'selected' : ''}>${txt('Highest price','Υψηλότερη τιμή')}</option></select></label>
+      <div class="home-list">${filtered.map(home => {
+        const own = home.custom && home.owner === (state.profile.name || 'Property owner')
+        return `<article class="home-card owner-home-card"><button class="home-card-open" data-owner-home="${home.id}" aria-label="Open listing"><div class="home-photo-wrap"><img src="${home.photo}" alt="${escapeHtml(locationLabel(home.area))}">${home.rented ? `<span class="rented-label">${txt('Rented','Ενοικιάστηκε')}</span>` : ''}${own ? `<span class="own-label">${txt('Your listing','Δική σου αγγελία')}</span>` : ''}</div><div class="home-info"><div><h3>${escapeHtml(locationLabel(home.area))}</h3><p>${escapeHtml(locationLabel(home.city))} · ${home.bedrooms} ${txt('bedrooms','υπνοδωμάτια')}</p></div><div class="rent"><strong>€${home.rent}</strong><span>/month</span></div></div></button></article>`
+      }).join('') || `<div class="empty-state compact"><h2>${txt('No homes found','Δεν βρέθηκαν σπίτια')}</h2><p>${txt('Change the filters to see more listings.','Άλλαξε τα φίλτρα για να δείς περισσότερες αγγελίες.')}</p></div>`}</div>
+    </section>`
 }
 
 function renderOwnerProfile() {
   const editing = state.customHomes.find(home => home.id === state.editingHomeId)
   return `
-    ${pageHeader(txt('Home owner profile','Προφίλ ιδιοκτήτη'), `<div class="header-actions">${languageToggle()}<button class="logout-button" id="owner-logout">${txt('Log out','Έξοδος')}</button></div>`)}
+    ${pageHeader(txt('Home owner profile','Προφίλ ιδιοκτήτη'), `<button class="logout-button" id="owner-logout">${txt('Log out','Έξοδος')}</button>`)}
     <section class="owner-page">
       <div class="owner-summary"><span>⌂</span><div><small>${txt('Home owner','Ιδιοκτήτης σπιτιού')}</small><h2>${escapeHtml(state.profile.name || txt('Property owner','Ιδιοκτήτης'))}</h2></div></div>
       ${state.trialUsed && !state.ownerPremium && !trialExpired() ? `<button class="text-button end-trial-demo" id="owner-end-trial-demo">${txt('End trial (demo)','Τέλος δοκιμής (demo)')}</button>` : ''}
       <form class="owner-form" id="owner-profile-form">
         <h3>${txt('Profile details','Στοιχεία προφίλ')}</h3>
         <label>${txt('Full name','Ονοματεπώνυμο')}<input id="owner-name" value="${escapeHtml(state.profile.name)}" maxlength="40"></label>
-        <label>${txt('City','Πόλη')}<select id="owner-profile-city"><option ${state.profile.city === 'Athens' ? 'selected' : ''}>Athens</option><option ${state.profile.city === 'Thessaloniki' ? 'selected' : ''}>Thessaloniki</option></select></label>
+        <label>${txt('City','Πόλη')}<select id="owner-profile-city">${cityOptions(state.profile.city)}</select></label>
+        <label>${txt('Area','Περιοχή')}<select id="owner-profile-area">${areaOptions(state.profile.city,state.profile.preferredArea || '')}</select></label>
         <button class="primary-button" type="submit">${txt('Save profile','Αποθήκευση προφίλ')}</button>
       </form>
       <form class="owner-form" id="owner-form">
         <h3>${editing ? txt('Edit home choice','Επεξεργασία επιλογής σπιτιού') : txt('Add a home choice','Προσθήκη επιλογής σπιτιού')}</h3>
-        <label>${txt('Area / neighbourhood','Περιοχή')}<input id="owner-area" required value="${editing ? escapeHtml(editing.area) : ''}" placeholder="e.g. Ampelokipi"></label>
-        <div class="form-row"><label>${txt('City','Πόλη')}<select id="owner-city"><option ${editing?.city === 'Thessaloniki' ? '' : 'selected'}>Athens</option><option ${editing?.city === 'Thessaloniki' ? 'selected' : ''}>Thessaloniki</option></select></label><label>${txt('Bedrooms','Υπνοδωμάτια')}<select id="owner-bedrooms">${[1,2,3,4].map(n => `<option ${editing?.bedrooms === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-        <div class="form-row"><label>${txt('Monthly rent (€)','Μηνιαίο ενοίκιο (€)')}<input id="owner-rent" type="number" min="300" value="${editing?.rent || ''}" required></label><label>${txt('Deposit (€)','Εγγύηση (€)')}<input id="owner-deposit" type="number" min="300" value="${editing?.deposit || ''}" required></label></div>
+        <div class="form-row"><label>${txt('City','Πόλη')}<select id="owner-city">${cityOptions(editing?.city || state.profile.city || 'Athens')}</select></label><label>${txt('Area / neighbourhood','Περιοχή')}<input id="owner-area" list="owner-area-options" required value="${editing ? escapeHtml(editing.area) : ''}" placeholder="${txt('e.g. Ampelokipi','πχ. Αμπελόκηποι')}"><datalist id="owner-area-options"></datalist></label></div>
+        <label>${txt('Bedrooms','Υπνοδωμάτια')}<select id="owner-bedrooms">${[1,2,3,4].map(n => `<option ${editing?.bedrooms === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <div class="form-row"><label>${txt('Monthly rent (€)','Μηνιαίο ενοίκιο (€)')}<input id="owner-rent" type="number" min="300" value="${editing?.rent || ''}" required></label><label>${txt('Deposit (€)','Εγγύηση (€)')}<input id="owner-deposit" type="text" inputmode="decimal" value="${editing?.deposit ?? ''}" required></label></div>
         ${editing ? `<button class="text-button" type="button" id="cancel-home-edit">${txt('Cancel edit','Ακύρωση')}</button>` : ''}
         <button class="primary-button" type="submit">${editing ? txt('Save home','Αποθήκευση σπιτιού') : txt('Add home','Προσθήκη σπιτιού')}</button>
       </form>
@@ -903,23 +1595,29 @@ function renderOwnerProfile() {
 }
 
 function renderOwnerMessages() {
-  return `${pageHeader(txt('Messages','Μηνύματα'), languageToggle())}<section class="owner-page"><div class="owner-listing"><div><strong>Alex & Elena</strong><span>${txt('Interested in Pangrati','Ενδιαφέρονται για Pangrati')}</span></div><button id="owner-message-open" aria-label="Open chat">›</button></div></section>`
+  return `${pageHeader(txt('Messages','Μηνύματα'))}<section class="owner-page"><div class="owner-listing"><div><strong>Alex & Elena</strong><span>${txt('Interested in Pangrati','Ενδιαφέρονται για το Παγκράτι')}</span></div><button id="owner-message-open" aria-label="Open chat">›</button></div></section>`
 }
 
 function renderOwnerNotifications() {
-  return `${pageHeader(txt('Notifications','Ειδοποιήσεις'), languageToggle())}<section class="owner-page"><div class="notification-card"><b>♥</b><div><strong>${txt('New interest','Νέο ενδιαφέρον')}</strong><span>Alex & Elena ${txt('liked your listing','άρεσε η καταχώρισή σας')}</span></div></div><div class="notification-card"><b>⌂</b><div><strong>${txt('Viewing request','Αίτημα προβολής')}</strong><span>Nikos ${txt('wants to view a home','θέλει να δει ένα σπίτι')}</span></div></div></section>`
+  return `${pageHeader(txt('Notifications','Ειδοποιήσεις'))}<section class="owner-page"><div class="notification-card"><b>♥</b><div><strong>${txt('New interest','Νέο ενδιαφέρον')}</strong><span>Alex & Elena ${txt('liked your listing','έδειξαν ενδιαφέρον για την αγγελία σου')}</span></div></div><div class="notification-card"><b>⌂</b><div><strong>${txt('Viewing request','Αίτημα προβολής')}</strong><span>Nikos ${txt('wants to view a home','θέλει να δει ένα σπίτι')}</span></div></div></section>`
 }
 
 function renderOwnerDeals() {
   return `
-    ${pageHeader(txt('Deals','Συμφωνίες'), languageToggle())}
+    ${pageHeader(txt('Deals','Συμφωνίες'))}
     <section class="owner-page">
-      ${state.customHomes.length ? state.customHomes.map(home => `<div class="deal-card"><h3>${escapeHtml(home.area)}, ${home.city}</h3><p>${txt('Deposit','Εγγύηση')} €${home.deposit}</p><button class="primary-button owner-rented-button ${state.ownerRented ? 'confirmed' : ''}" id="owner-deal-rented">${state.ownerRented ? txt('✓ Rented — deal completed','✓ Ενοικιάστηκε — ολοκληρώθηκε') : txt('Mark rented','Σήμανση ως ενοικιασμένο')}</button></div>`).join('') : `<section class="empty-state"><div class="empty-icon">⌂</div><h2>${txt('No deals yet','Δεν υπάρχουν συμφωνίες')}</h2><p>${txt('Add a home to start a deal.','Προσθέστε σπίτι για να ξεκινήσετε συμφωνία.')}</p></section>`}
+      ${state.customHomes.length ? state.customHomes.map(home => {
+        const depositComplete = state.depositPaidBy.includes('me') && state.depositPaidBy.includes('roommate')
+        return `<div class="deal-card"><h3>${escapeHtml(locationLabel(home.area))}, ${escapeHtml(locationLabel(home.city))}</h3><p>${txt('Deposit','Εγγύηση')} €${home.deposit}</p><button class="primary-button owner-rented-button ${home.rented ? 'confirmed' : ''}" data-rent-home="${home.id}" ${home.rented ? 'disabled' : (!depositComplete ? 'disabled' : '')}>${home.rented ? txt('✓ Rented — deal completed','✓ Ενοικιάστηκε — ολοκληρώθηκε') : txt('Mark rented','Σήμανση ως ενοικιασμένο')}</button></div>`
+      }).join('') : `<div class="empty-state compact"><h2>${txt('No deals yet','Δεν υπάρχουν συμφωνίες')}</h2><p>${txt('Add a home to start a deal.','Πρόσθεσε σπίτι για να ξεκινήσεις μια συμφωνία.')}</p></div>`}
+      ${state.paymentHistory.length ? `<div class="shared-card"><h3>${txt('Payment history','Ιστορικό πληρωμών')}</h3>${state.paymentHistory.map(payment => `<div class="payment-history-row"><span>${txt('Commission','Προμήθεια')} · €${formatNumber(payment.commission)}</span><strong>${formatDate(payment.date)}</strong></div>`).join('')}</div>` : ''}
     </section>`
 }
 
 function bindOwner() {
   bindLanguageButtons()
+  bindLocationFields('owner-profile-city','owner-profile-area')
+  bindLocationFields('owner-city','owner-area')
   document.querySelector('#owner-end-trial-demo')?.addEventListener('click', () => {
     state.trialEndedDemo = true
     save()
@@ -929,11 +1627,39 @@ function bindOwner() {
     state.ownerTab = button.dataset.ownerTab || 'profile'
     render()
   }))
+  bindLocationFields('owner-listings-city','owner-listings-area')
+  document.querySelector('#owner-listings-city')?.addEventListener('change', event => {
+    state.ownerListingFilters.city = (event.target as HTMLSelectElement).value
+    state.ownerListingFilters.area = 'All'
+    render()
+  })
+  document.querySelector('#owner-listings-area')?.addEventListener('change', event => {
+    state.ownerListingFilters.area = (event.target as HTMLSelectElement).value
+    render()
+  })
+  document.querySelector('#owner-listings-price')?.addEventListener('input', event => {
+    state.ownerListingFilters.maxPrice = Number((event.target as HTMLInputElement).value)
+    render()
+  })
+  document.querySelector('#owner-listings-bedrooms')?.addEventListener('change', event => {
+    state.ownerListingFilters.bedrooms = (event.target as HTMLSelectElement).value
+    render()
+  })
+  document.querySelector('#owner-listings-sort')?.addEventListener('change', event => {
+    state.ownerListingFilters.sort = (event.target as HTMLSelectElement).value
+    render()
+  })
+  document.querySelectorAll<HTMLElement>('[data-owner-home]').forEach(button => button.addEventListener('click', () => {
+    const home = allHomes().find(item => item.id === Number(button.dataset.ownerHome))
+    if (!home) return
+    openModal(`<div class="modal listing-detail-modal"><button class="modal-close" id="modal-close">×</button><img src="${home.photo}" alt="${escapeHtml(locationLabel(home.area))}"><h2>${escapeHtml(locationLabel(home.area))}</h2><p>${escapeHtml(locationLabel(home.city))} · ${home.bedrooms} ${txt('bedrooms','υπνοδωμάτια')}</p><div class="listing-detail-rent"><strong>€${home.rent}/month</strong><span>${txt('Deposit','Εγγύηση')} €${home.deposit}</span></div>${home.rented ? `<b class="rented-label">${txt('Rented','Ενοικιάστηκε')}</b>` : ''}</div>`)
+  }))
   document.querySelector('#owner-premium')?.addEventListener('click', openPremium)
   document.querySelector('#owner-profile-form')?.addEventListener('submit', event => {
     event.preventDefault()
     state.profile.name = document.querySelector<HTMLInputElement>('#owner-name')!.value.trim() || state.profile.name
     state.profile.city = document.querySelector<HTMLSelectElement>('#owner-profile-city')!.value
+    state.profile.preferredArea = document.querySelector<HTMLSelectElement>('#owner-profile-area')?.value || ''
     save()
     render()
   })
@@ -941,13 +1667,22 @@ function bindOwner() {
     event.preventDefault()
     if (!paidFeaturesUnlocked(false)) { openPremium(); return }
     const area = document.querySelector<HTMLInputElement>('#owner-area')!.value.trim()
-    if (!area) return
+    if (!area) { alert(txt('Please enter an area.','Γράψε μια περιοχή.')); return }
+    const city = document.querySelector<HTMLSelectElement>('#owner-city')!.value
+    const depositAmount = parseAmount(document.querySelector<HTMLInputElement>('#owner-deposit')!.value)
+    if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
+      alert(txt('Enter a deposit greater than 0.','Πληκτρολόγησε εγγύηση μεγαλύτερη από 0.'))
+      return
+    }
+    if (!getAreas(city).some(item => normalizeSearch(item) === normalizeSearch(area))) {
+      state.locations.push({ city, area })
+    }
     const home: Home = { id: Date.now(), area, city: document.querySelector<HTMLSelectElement>('#owner-city')!.value,
       bedrooms: Number(document.querySelector<HTMLSelectElement>('#owner-bedrooms')!.value),
       rent: Number(document.querySelector<HTMLInputElement>('#owner-rent')!.value),
-      deposit: Number(document.querySelector<HTMLInputElement>('#owner-deposit')!.value),
+      deposit: depositAmount,
       owner: state.profile.name || 'Property owner',
-      photo: sampleHomes[4].photo, custom: true }
+      photo: sampleHomes[4].photo, custom: true, createdAt: Date.now() }
     if (state.editingHomeId) {
       home.id = state.editingHomeId
       state.customHomes = state.customHomes.map(item => item.id === home.id ? home : item)
@@ -972,12 +1707,14 @@ function bindOwner() {
     window.location.reload()
   })
   document.querySelector('#owner-message-open')?.addEventListener('click', () => openOwnerChat({ id: 0, area: 'Pangrati', city: 'Athens', bedrooms: 2, rent: 780, deposit: 780, owner: state.profile.name || 'Property owner', photo: sampleHomes[0].photo }))
-  document.querySelector('#owner-deal-rented')?.addEventListener('click', () => {
-    state.ownerRented = !state.ownerRented
-    save()
-    render()
-  })
+  document.querySelectorAll<HTMLElement>('[data-rent-home]').forEach(button => button.addEventListener('click', () => {
+    const home = state.customHomes.find(item => item.id === Number(button.dataset.rentHome))
+    if (home) openMarkRented(home)
+  }))
 }
 
 document.querySelector<HTMLDivElement>('#app')!
 render()
+new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+  if (node instanceof HTMLElement || node instanceof DocumentFragment) translateSurface(node)
+}))).observe(document.body, { childList: true, subtree: true })
