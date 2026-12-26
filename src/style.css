@@ -336,7 +336,8 @@ body { margin: 0; min-width: 320px; min-height: 100svh; }
 .owner-form input, .owner-form select { width: 100%; height: 44px; border: 1px solid #dde4df; border-radius: 10px; background: white; padding: 0 10px; }
 .amenity-groups { display: grid; gap: 8px; width: 100%; min-width: 0; }
 .amenity-group { min-width: 0; margin: 0; padding: 10px; border: 1px solid #e5e0fa; border-radius: 12px; background: #fcfbff; }
-.amenity-group legend { padding: 0 6px; color: #514783; font-size: 12px; font-weight: 800; }
+.amenity-group summary { padding: 0 6px; color: #514783; font-size: 12px; font-weight: 800; cursor: pointer; }
+.amenity-group[open] summary { margin-bottom: 10px; }
 .amenity-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
 .amenity-option { display: flex; align-items: flex-start; gap: 7px; min-width: 0; color: #667169; font-size: 11px; font-weight: 600; line-height: 1.25; cursor: pointer; }
 .owner-form .amenity-option { display: flex; }

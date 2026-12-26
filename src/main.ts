@@ -63,27 +63,106 @@ type Profile = {
 }
 type Person = Omit<Profile, 'showMe' | 'email' | 'phone' | 'desiredBedrooms' | 'maxRent' | 'preferredArea'> & { id: number; likesBack: boolean }
 const HOME_AMENITIES = [
-  'Wi-Fi', 'Heating', 'Air conditioning', 'Washing machine', 'Furnished', 'Equipped kitchen',
-  'Balcony', 'Elevator', 'Parking', 'Storage space', 'Pets allowed', 'Wheelchair accessibility',
+  'Wi-Fi', 'Heating', 'Central Heating', 'Autonomous Heating', 'Air conditioning', 'Furnished',
+  'Partially Furnished', 'Unfurnished', 'Double-glazed Windows', 'Solar Water Heater',
+  'Equipped kitchen', 'Refrigerator', 'Freezer', 'Oven', 'Microwave', 'Dishwasher',
+  'Coffee Machine', 'Electric Kettle', 'Toaster', 'Dining Table', 'Kitchen Storage Space',
+  'Washing machine', 'Dryer', 'Storage Cabinets',
+  'Private Bedroom', 'Shared Bedroom', 'Private Bathroom', 'En-suite Bathroom',
+  'Study Desk', 'Wardrobe', 'Built-in Closet', 'Bookshelves',
+  'Living Room',
+  'Balcony', 'Terrace', 'Garden', 'Private Yard', 'Rooftop Access', 'Outdoor Seating Area',
+  'BBQ Area', 'Sea View', 'Mountain View',
+  'Elevator', 'Parking', 'Private Parking', 'Street Parking', 'Bicycle Storage',
+  'Wheelchair accessibility', 'Step-free Entrance', 'Security Door',
+  'Security Cameras in Common Areas', 'Intercom', 'Storage Room',
+  'Pets allowed', 'Storage space',
+  'Utilities Included', 'Electricity Included', 'Water Included', 'Internet Included',
+  'Heating Included', 'Flexible Lease Duration',
 ] as const
 type HomeAmenity = typeof HOME_AMENITIES[number]
-const homeAmenityGroups: { name: 'Basic amenities' | 'Additional amenities'; items: readonly HomeAmenity[] }[] = [
-  { name: 'Basic amenities', items: HOME_AMENITIES.slice(0, 6) },
-  { name: 'Additional amenities', items: HOME_AMENITIES.slice(6) },
+const homeAmenityGroups: { name: string; greekName: string; items: readonly HomeAmenity[] }[] = [
+  { name: 'Basic Amenities', greekName: 'Βασικές παροχές', items: HOME_AMENITIES.slice(0, 10) },
+  { name: 'Kitchen Amenities', greekName: 'Παροχές κουζίνας', items: HOME_AMENITIES.slice(10, 21) },
+  { name: 'Laundry & Cleaning', greekName: 'Πλύσιμο & καθαριότητα', items: HOME_AMENITIES.slice(21, 24) },
+  { name: 'Bedroom & Study Amenities', greekName: 'Υπνοδωμάτιο & μελέτη', items: HOME_AMENITIES.slice(24, 32) },
+  { name: 'Living & Entertainment', greekName: 'Καθιστικό & ψυχαγωγία', items: HOME_AMENITIES.slice(32, 33) },
+  { name: 'Outdoor Spaces', greekName: 'Εξωτερικοί χώροι', items: HOME_AMENITIES.slice(33, 42) },
+  { name: 'Building & Accessibility', greekName: 'Κτίριο & προσβασιμότητα', items: HOME_AMENITIES.slice(42, 53) },
+  { name: 'Pets & Other Amenities', greekName: 'Κατοικίδια & άλλες παροχές', items: HOME_AMENITIES.slice(53, 55) },
+  { name: 'Cost & Student-Friendly Features', greekName: 'Κόστος & παροχές για φοιτητές', items: HOME_AMENITIES.slice(55) },
 ]
-const homeAmenityGreekLabels: Record<HomeAmenity, string> = {
-  'Wi-Fi': 'Wi-Fi',
+const homeAmenityLabels: Partial<Record<HomeAmenity, string>> = {
+  'Wi-Fi': 'Wi-Fi / High-speed Internet',
+  'Air conditioning': 'Air Conditioning',
+  'Washing machine': 'Washing Machine',
+  'Equipped kitchen': 'Fully Equipped Kitchen',
+  'Wheelchair accessibility': 'Wheelchair Accessibility',
+  'Storage space': 'Storage Space',
+  'Pets allowed': 'Pets Allowed',
+}
+const homeAmenityGreekLabels: Partial<Record<HomeAmenity, string>> = {
+  'Wi-Fi': 'Wi-Fi / Ίντερνετ υψηλής ταχύτητας',
   Heating: 'Θέρμανση',
+  'Central Heating': 'Κεντρική θέρμανση',
+  'Autonomous Heating': 'Αυτόνομη θέρμανση',
   'Air conditioning': 'Κλιματισμός',
-  'Washing machine': 'Πλυντήριο ρούχων',
   Furnished: 'Επιπλωμένο',
-  'Equipped kitchen': 'Εξοπλισμένη κουζίνα',
+  'Partially Furnished': 'Μερικώς επιπλωμένο',
+  Unfurnished: 'Χωρίς έπιπλα',
+  'Double-glazed Windows': 'Παράθυρα με διπλά τζάμια',
+  'Solar Water Heater': 'Ηλιακός θερμοσίφωνας',
+  'Equipped kitchen': 'Πλήρως εξοπλισμένη κουζίνα',
+  Refrigerator: 'Ψυγείο',
+  Freezer: 'Καταψύκτης',
+  Oven: 'Φούρνος',
+  Microwave: 'Φούρνος μικροκυμάτων',
+  Dishwasher: 'Πλυντήριο πιάτων',
+  'Coffee Machine': 'Μηχανή καφέ',
+  'Electric Kettle': 'Ηλεκτρικός βραστήρας',
+  Toaster: 'Φρυγανιέρα',
+  'Dining Table': 'Τραπέζι φαγητού',
+  'Kitchen Storage Space': 'Αποθηκευτικός χώρος κουζίνας',
+  'Washing machine': 'Πλυντήριο ρούχων',
+  Dryer: 'Στεγνωτήριο',
+  'Storage Cabinets': 'Ντουλάπια αποθήκευσης',
+  'Private Bedroom': 'Ιδιωτικό υπνοδωμάτιο',
+  'Shared Bedroom': 'Κοινόχρηστο υπνοδωμάτιο',
+  'Private Bathroom': 'Ιδιωτικό μπάνιο',
+  'En-suite Bathroom': 'Ιδιωτικό μπάνιο στο υπνοδωμάτιο',
+  'Study Desk': 'Γραφείο μελέτης',
+  Wardrobe: 'Ντουλάπα',
+  'Built-in Closet': 'Εντοιχισμένη ντουλάπα',
+  Bookshelves: 'Ράφια βιβλίων',
+  'Living Room': 'Καθιστικό',
   Balcony: 'Μπαλκόνι',
+  Terrace: 'Βεράντα',
+  Garden: 'Κήπος',
+  'Private Yard': 'Ιδιωτική αυλή',
+  'Rooftop Access': 'Πρόσβαση στην ταράτσα',
+  'Outdoor Seating Area': 'Εξωτερικός χώρος καθιστικού',
+  'BBQ Area': 'Χώρος μπάρμπεκιου',
+  'Sea View': 'Θέα στη θάλασσα',
+  'Mountain View': 'Θέα στο βουνό',
   Elevator: 'Ανελκυστήρας',
   Parking: 'Χώρος στάθμευσης',
-  'Storage space': 'Αποθηκευτικός χώρος',
-  'Pets allowed': 'Επιτρέπονται κατοικίδια',
+  'Private Parking': 'Ιδιωτικός χώρος στάθμευσης',
+  'Street Parking': 'Στάθμευση στον δρόμο',
+  'Bicycle Storage': 'Χώρος φύλαξης ποδηλάτων',
   'Wheelchair accessibility': 'Προσβασιμότητα με αναπηρικό αμαξίδιο',
+  'Step-free Entrance': 'Είσοδος χωρίς σκαλοπάτια',
+  'Security Door': 'Πόρτα ασφαλείας',
+  'Security Cameras in Common Areas': 'Κάμερες ασφαλείας στους κοινόχρηστους χώρους',
+  Intercom: 'Θυροτηλέφωνο',
+  'Storage Room': 'Αποθήκη',
+  'Pets allowed': 'Επιτρέπονται κατοικίδια',
+  'Storage space': 'Αποθηκευτικός χώρος',
+  'Utilities Included': 'Κοινόχρηστα περιλαμβάνονται',
+  'Electricity Included': 'Ρεύμα περιλαμβάνεται',
+  'Water Included': 'Νερό περιλαμβάνεται',
+  'Internet Included': 'Ίντερνετ περιλαμβάνεται',
+  'Heating Included': 'Θέρμανση περιλαμβάνεται',
+  'Flexible Lease Duration': 'Ευέλικτη διάρκεια μίσθωσης',
 }
 type Home = {
   id: number
@@ -650,7 +729,8 @@ function subscriptionBanner() {
 function allHomes() { return [...sampleHomes, ...state.customHomes] }
 
 function homeAmenityLabel(amenity: HomeAmenity) {
-  return txt(amenity, homeAmenityGreekLabels[amenity])
+  const label = homeAmenityLabels[amenity] || amenity
+  return txt(label, homeAmenityGreekLabels[amenity] || label)
 }
 
 function isHomeAmenity(value: string): value is HomeAmenity {
@@ -668,12 +748,12 @@ function selectedHomeAmenities(home: Home): HomeAmenity[] {
 function renderHomeAmenityCheckboxes(selected: readonly HomeAmenity[], name: string, filter = false) {
   const selectedSet = new Set(selected)
   return `<div class="amenity-groups">${homeAmenityGroups.map(group => `
-    <fieldset class="amenity-group">
-      <legend>${group.name === 'Basic amenities' ? txt('Basic amenities','Βασικές παροχές') : txt('Additional amenities','Πρόσθετες παροχές')}</legend>
+    <details class="amenity-group" ${group.items.some(amenity => selectedSet.has(amenity)) || group === homeAmenityGroups[0] ? 'open' : ''}>
+      <summary>${txt(group.name, group.greekName)}</summary>
       <div class="amenity-options">${group.items.map(amenity =>
         `<label class="amenity-option"><input type="checkbox" name="${name}" value="${amenity}" ${selectedSet.has(amenity) ? 'checked' : ''} ${filter ? `data-home-amenity-filter="${amenity}"` : ''}><span>${homeAmenityLabel(amenity)}</span></label>`
       ).join('')}</div>
-    </fieldset>
+    </details>
   `).join('')}</div>`
 }
 

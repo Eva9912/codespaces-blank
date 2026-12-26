@@ -149,6 +149,7 @@ test('owner sign-in and listing flow work', async ({ page }) => {
   await page.getByLabel('Monthly rent (€)').fill('700')
   await page.getByLabel('Deposit (€)').fill('700')
   await page.getByLabel('Wi-Fi').check()
+  await page.locator('.amenity-group').filter({ hasText: 'Outdoor Spaces' }).locator('summary').click()
   await page.getByLabel('Balcony').check()
   await page.getByRole('button', { name: 'Add home' }).click()
   await expect(page.getByRole('article').getByText('Ampelokipi')).toBeVisible()
@@ -162,7 +163,8 @@ test('owner sign-in and listing flow work', async ({ page }) => {
   await expect(page.getByLabel('Wi-Fi')).toBeChecked()
   await expect(page.getByLabel('Balcony')).toBeChecked()
   await page.getByLabel('Balcony').uncheck()
-  await page.getByLabel('Parking').check()
+  await page.locator('.amenity-group').filter({ hasText: 'Building & Accessibility' }).locator('summary').click()
+  await page.getByRole('checkbox', { name: 'Parking', exact: true }).check()
   await page.getByRole('button', { name: 'Save home' }).click()
   expect(await savedAmenities()).toEqual(['Wi-Fi', 'Parking'])
 
@@ -197,6 +199,7 @@ test('home amenity filters combine with city and price filters', async ({ page }
   await page.getByRole('button', { name: 'Homes' }).click()
 
   await page.locator('[data-home-amenity-filter="Wi-Fi"]').check()
+  await page.locator('.amenity-group').filter({ hasText: 'Building & Accessibility' }).locator('summary').click()
   await page.locator('[data-home-amenity-filter="Parking"]').check()
   await expect(page.locator('.home-card')).toHaveCount(3)
 
