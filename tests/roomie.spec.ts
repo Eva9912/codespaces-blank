@@ -52,6 +52,7 @@ test('tenant sign-in and core tenant navigation work', async ({ page }) => {
   await page.getByRole('button', { name: 'Close' }).click()
 
   await page.evaluate(() => {
+    localStorage.removeItem('roomie-roommate-requests')
     localStorage.setItem('roomie-roommate-choice', JSON.stringify({ personId: 1, status: 'accepted', initiator: 'me' }))
     localStorage.setItem('roomie-home-agreement', JSON.stringify({ me: 1, roommate: 1 }))
     localStorage.setItem('roomie-chosen-home', JSON.stringify(1))
@@ -408,13 +409,13 @@ test('roommate request rejection notifies only the requester', async ({ page }) 
   await page.getByRole('button', { name: 'Confirm' }).click()
   await page.locator('#demo-switch').click()
   await expect(page.locator('.match-notification')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Decline', exact: true }).click()
-  await expect(page.locator('.match-notification')).toContainText('Declined')
+  await page.getByRole('button', { name: 'Reject', exact: true }).click()
+  await expect(page.locator('.match-notification')).toContainText('Rejected')
   await page.locator('#demo-switch').click()
   await expect(page.locator('.match-notification')).toHaveCount(1)
   await expect(page.locator('.match-notification')).toContainText('Your roommate request has been declined.')
   await expect(page.locator('.match-notification')).toContainText('Elena')
-  await expect(page.locator('.match-notification')).toContainText('Declined')
+  await expect(page.locator('.match-notification')).toContainText('Rejected')
   await page.reload()
   await page.getByRole('button', { name: 'Matches' }).click()
   await expect(page.locator('.match-notification')).toHaveCount(1)
@@ -468,4 +469,71 @@ test('accepting and rejecting roommate requests changes only the selected reques
     return requests.map((request: { personId: number; status: string }) => [request.personId, request.status])
   })
   expect(persistedStatuses).toEqual([[1, 'accepted'], [2, 'declined'], [5, 'waiting']])
+})
+
+test('property interest notifies each accepted roommate once and opens the property', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('roomie-signed-in', JSON.stringify(true))
+    localStorage.setItem('roomie-profile-complete', JSON.stringify(true))
+    localStorage.setItem('roomie-role', JSON.stringify('tenant'))
+    localStorage.setItem('roomie-profile', JSON.stringify({
+      name: 'Alex', age: 24, city: 'Athens', budget: 450, interests: '',
+      gender: 'Man', showMe: 'Everyone', smoker: 'Non-smoker',
+      pets: 'Pet-friendly', schedule: 'Early bird', cleanliness: 4
+    }))
+    localStorage.setItem('roomie-matches', JSON.stringify([1, 2, 3]))
+    localStorage.setItem('roomie-demo-person', JSON.stringify('me'))
+    localStorage.setItem('roomie-saved-homes', JSON.stringify([]))
+    localStorage.setItem('roomie-roommate-requests', JSON.stringify([
+      { id: 'accepted-elena', personId: 1, status: 'accepted', initiator: 'me', requesterId: 'me', recipientId: 'roommate', requesterName: 'Alex', recipientName: 'Elena', createdAt: 1 },
+      { id: 'accepted-nikos', personId: 2, status: 'accepted', initiator: 'me', requesterId: 'me', recipientId: 'roommate', requesterName: 'Alex', recipientName: 'Nikos', createdAt: 2 },
+      { id: 'rejected-maria', personId: 3, status: 'declined', initiator: 'me', requesterId: 'me', recipientId: 'roommate', requesterName: 'Alex', recipientName: 'Maria', createdAt: 3 },
+    ]))
+    localStorage.setItem('roomie-match-notifications', JSON.stringify([]))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Homes' }).click()
+
+  const firstHome = page.locator('.home-card').first()
+  await firstHome.locator('[data-save]').click()
+  await firstHome.locator('[data-save]').click()
+  await firstHome.locator('[data-save]').click()
+  const secondHome = page.locator('.home-card').nth(1)
+  await secondHome.locator('[data-choose]').click()
+  await page.locator('#agreement-ok').click()
+  await secondHome.locator('[data-choose]').click()
+  await page.locator('#agreement-ok').click()
+
+  const storedNotifications = await page.evaluate(() => {
+    const notifications = JSON.parse(localStorage.getItem('roomie-match-notifications') || '[]')
+    return notifications.map((notification: { kind: string; userId: string; propertyId: number }) => [
+      notification.kind, notification.userId, notification.propertyId
+    ])
+  })
+  expect(storedNotifications).toEqual([
+    ['property-interest', 'roommate', 1],
+    ['property-interest', 'roommate', 1],
+    ['property-interest', 'roommate', 2],
+    ['property-interest', 'roommate', 2],
+  ])
+  const notificationIds = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('roomie-match-notifications') || '[]').map((notification: { id: string }) => notification.id),
+  )
+  expect(new Set(notificationIds).size).toBe(4)
+
+  await page.locator('#demo-switch').click()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await expect(page.locator('.match-notification')).toHaveCount(4)
+  const firstHomeNotification = page.locator('.match-notification').filter({ hasText: 'Pangrati, Athens' }).first()
+  await expect(firstHomeNotification).toContainText('Your roommate Alex is interested in a new property!')
+
+  await firstHomeNotification.getByRole('button', { name: 'View property' }).click()
+  await expect(page.locator('.listing-detail-modal h2')).toHaveText('Pangrati')
+  await page.locator('#modal-close').click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await expect(page.locator('.match-notification')).toHaveCount(4)
+
+  await page.locator('#demo-switch').click()
+  await expect(page.locator('.match-notification')).toHaveCount(0)
 })

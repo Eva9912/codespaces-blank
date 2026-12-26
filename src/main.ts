@@ -33,12 +33,14 @@ type MatchNotification = {
   id: string
   requestId: string
   userId: DemoPerson
-  kind: 'request' | 'accepted' | 'declined'
+  kind: 'request' | 'accepted' | 'declined' | 'property-interest'
   counterpartName: string
   requesterName: string
   recipientName: string
   status: RoommateStatus
   createdAt: number
+  propertyId?: number
+  propertyTitle?: string
 }
 type Profile = {
   photo?: string
@@ -703,6 +705,39 @@ function hasAcceptedRoommateRequest() {
   )
 }
 
+function homeTitle(home: Home) {
+  return `${home.area}, ${home.city}`
+}
+
+function recordPropertyInterestNotifications(home: Home) {
+  const acceptedRequests = state.roommateRequests.filter(request =>
+    request.status === 'accepted' && (request.requesterId === state.demoPerson || request.recipientId === state.demoPerson),
+  )
+
+  acceptedRequests.forEach(request => {
+    const userId = request.requesterId === state.demoPerson ? request.recipientId : request.requesterId
+    const id = `property:${request.id}:${home.id}:${userId}`
+    if (state.notifications.some(notification => notification.id === id)) return
+
+    const interestedName = state.demoPerson === 'me'
+      ? state.profile.name || 'You'
+      : request.requesterId === 'roommate' ? request.requesterName : request.recipientName
+    state.notifications.push({
+      id,
+      requestId: request.id,
+      userId,
+      kind: 'property-interest',
+      counterpartName: interestedName,
+      requesterName: request.requesterName,
+      recipientName: request.recipientName,
+      status: request.status,
+      createdAt: Date.now(),
+      propertyId: home.id,
+      propertyTitle: homeTitle(home),
+    })
+  })
+}
+
 function navIcon(name: string) {
   const icons: Record<string, string> = {
     profile: '<svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"/></svg>',
@@ -1128,6 +1163,14 @@ function renderMatches() {
     .filter(notification => notification.userId === state.demoPerson)
     .sort((left, right) => right.createdAt - left.createdAt)
   const notificationCards = notifications.map(notification => {
+    if (notification.kind === 'property-interest') {
+      const property = notification.propertyId === undefined
+        ? undefined
+        : allHomes().find(home => home.id === notification.propertyId)
+      const title = notification.propertyTitle || (property ? homeTitle(property) : '')
+      return `<div class="notification-card match-notification property-interest-notification" role="status" data-notification-id="${escapeHtml(notification.id)}"><b>⌂</b><div><strong>${txt('Your roommate','Ο συγκάτοικός σου')} ${escapeHtml(notification.counterpartName)} ${txt('is interested in a new property!','ενδιαφέρεται για ένα νέο ακίνητο!')}</strong><span>${txt('Property','Ακίνητο')}: ${escapeHtml(title)}</span>${property ? `<button class="secondary-button" data-view-property="${property.id}">${txt('View property','Προβολή ακινήτου')}</button>` : ''}</div></div>`
+    }
+
     const message = notification.kind === 'request'
       ? txt('You have received a new roommate request!','Έλαβες νέο αίτημα συγκατοίκησης!')
       : notification.kind === 'accepted'
@@ -1330,6 +1373,10 @@ function openModal(html: string) {
   document.body.appendChild(modal)
   modal.querySelector('#modal-close')?.addEventListener('click', () => modal.remove())
   modal.addEventListener('click', event => { if (event.target === modal) modal.remove() })
+}
+
+function openHomeDetails(home: Home) {
+  openModal(`<div class="modal listing-detail-modal"><button class="modal-close" id="modal-close">×</button><img src="${escapeHtml(home.photo)}" alt="${escapeHtml(locationLabel(home.area))}"><h2>${escapeHtml(locationLabel(home.area))}</h2><p>${escapeHtml(locationLabel(home.city))} · ${home.bedrooms} ${txt('bedrooms','υπνοδωμάτια')} · ${txt('Listed by','Αγγελία από')} ${escapeHtml(home.owner)}</p><div class="listing-detail-rent"><strong>€${formatNumber(home.rent)}${txt('/month','/ μήνα')}</strong><span>${txt('Deposit','Εγγύηση')} €${formatNumber(home.deposit)}</span></div>${home.rented ? `<b class="rented-label">${txt('Rented','Ενοικιάστηκε')}</b>` : ''}</div>`)
 }
 
 function openMarkRented(home: Home) {
@@ -1583,6 +1630,10 @@ function bindTenant() {
   document.querySelectorAll<HTMLElement>('[data-chat]').forEach(row => row.addEventListener('click', () => {
     const person = people.find(item => item.id === Number(row.dataset.chat)); if (person) openChat(person)
   }))
+  document.querySelectorAll<HTMLElement>('[data-view-property]').forEach(button => button.addEventListener('click', () => {
+    const home = allHomes().find(item => item.id === Number(button.dataset.viewProperty))
+    if (home) openHomeDetails(home)
+  }))
   document.querySelectorAll<HTMLElement>('[data-choose-roommate]').forEach(button => button.addEventListener('click', () => {
     const personId = Number(button.dataset.chooseRoommate)
     const person = people.find(item => item.id === personId)
@@ -1645,16 +1696,27 @@ function bindTenant() {
   document.querySelector('#city-filter')?.addEventListener('change', render)
   document.querySelector('#price-filter')?.addEventListener('change', render)
   document.querySelectorAll<HTMLElement>('[data-save]').forEach(button => button.addEventListener('click', () => {
-    const id = Number(button.dataset.save); state.savedHomes = state.savedHomes.includes(id) ? state.savedHomes.filter(item => item !== id) : [...state.savedHomes,id]; save(); render()
+    const id = Number(button.dataset.save)
+    const wasSaved = state.savedHomes.includes(id)
+    state.savedHomes = wasSaved ? state.savedHomes.filter(item => item !== id) : [...state.savedHomes,id]
+    if (!wasSaved) {
+      const home = allHomes().find(item => item.id === id)
+      if (home) recordPropertyInterestNotifications(home)
+    }
+    save()
+    render()
   }))
   document.querySelectorAll<HTMLElement>('[data-choose]').forEach(button => button.addEventListener('click', () => {
     if (!hasAcceptedRoommateRequest()) return
     const id = Number(button.dataset.choose)
+    const home = allHomes().find(item => item.id === id)
+    if (!home) return
     const key = state.demoPerson === 'roommate' ? 'roommate' : 'me'
     state.homeAgreement[key] = id
     if (state.homeAgreement.me === id && state.homeAgreement.roommate === id) state.chosenHome = id
     else if (key === 'me') openModal(`<div class="modal"><h2>${txt('Waiting for roommate','Περιμένουμε τον συγκάτοικο')}</h2><p>${txt('Your roommate must choose the same home.','Ο συγκάτοικός σου πρέπει να διαλέξει το ίδιο σπίτι.')}</p><button class="primary-button" id="agreement-ok">OK</button></div>`)
     else openModal(`<div class="modal"><h2>${txt('Waiting for roommate','Περιμένουμε τον συγκάτοικο')}</h2><p>${txt('You must both choose the same home.','Πρέπει να διαλέξετε και οι δύο το ίδιο σπίτι.')}</p><button class="primary-button" id="agreement-ok">OK</button></div>`)
+    recordPropertyInterestNotifications(home)
     document.querySelector('#agreement-ok')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
     save()
     render()
@@ -1939,7 +2001,7 @@ function bindOwner() {
   document.querySelectorAll<HTMLElement>('[data-owner-home]').forEach(button => button.addEventListener('click', () => {
     const home = allHomes().find(item => item.id === Number(button.dataset.ownerHome))
     if (!home) return
-    openModal(`<div class="modal listing-detail-modal"><button class="modal-close" id="modal-close">×</button><img src="${home.photo}" alt="${escapeHtml(locationLabel(home.area))}"><h2>${escapeHtml(locationLabel(home.area))}</h2><p>${escapeHtml(locationLabel(home.city))} · ${home.bedrooms} ${txt('bedrooms','υπνοδωμάτια')}</p><div class="listing-detail-rent"><strong>€${home.rent}/month</strong><span>${txt('Deposit','Εγγύηση')} €${home.deposit}</span></div>${home.rented ? `<b class="rented-label">${txt('Rented','Ενοικιάστηκε')}</b>` : ''}</div>`)
+    openHomeDetails(home)
   }))
   document.querySelector('#owner-premium')?.addEventListener('click', openPremium)
   document.querySelector('#owner-profile-form')?.addEventListener('submit', event => {
