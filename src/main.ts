@@ -129,6 +129,7 @@ const state = {
   language: load<Language>('roomie-language', 'EN'),
   tab: 'profile',
   profile: load<Profile>('roomie-profile', { ...defaultProfile }),
+  registrationDraft: load<Record<string, string>>('roomie-registration-draft', {}),
   showMe: load<ShowMe>('roomie-show-me', 'Everyone'),
   liked: load<number[]>('roomie-liked', []),
   passed: load<number[]>('roomie-passed', []),
@@ -180,6 +181,7 @@ function load<T>(key: string, fallback: T): T {
 function save() {
   const entries: Record<string, unknown> = {
     'roomie-signed-in': state.signedIn, 'roomie-role': state.role, 'roomie-language': state.language, 'roomie-profile': state.profile,
+    'roomie-registration-draft': state.registrationDraft,
     'roomie-profile-complete': state.profileComplete, 'roomie-show-me': state.showMe,
     'roomie-plan-choice': state.planChoice,
     'roomie-liked': state.liked, 'roomie-passed': state.passed, 'roomie-matches': state.matches,
@@ -636,14 +638,14 @@ function renderSignIn() {
 }
 
 function bindSignIn() {
-  let role: Role = 'tenant'
+  let role: Role = state.role
   bindLanguageButtons()
   document.querySelectorAll<HTMLElement>('[data-role]').forEach(card => card.addEventListener('click', () => {
     document.querySelectorAll('[data-role]').forEach(item => item.classList.remove('selected'))
     card.classList.add('selected')
     role = card.dataset.role as Role
   }))
-  document.querySelector('.role-card')?.classList.add('selected')
+  document.querySelector(`[data-role="${role}"]`)?.classList.add('selected')
   const continueSignIn = () => {
     state.role = role
     state.signedIn = true
@@ -660,20 +662,23 @@ function bindSignIn() {
 }
 
 function renderTenantProfileCreation() {
+  const raw = (id: string, fallback = '') => state.registrationDraft[id] ?? fallback
+  const value = (id: string, fallback = '') => escapeHtml(raw(id, fallback))
+  const photo = state.registrationDraft.photo || ''
   return `
     ${pageHeader(txt('Create your profile','Δημιούργησε το προφίλ σου'))}
     <section class="profile-page profile-create">
-      <label class="avatar-edit create-avatar"><span class="avatar-placeholder" id="tenant-avatar-preview">+</span><input id="tenant-photo" type="file" accept="image/*" hidden></label>
+      <label class="avatar-edit create-avatar"><span class="avatar-placeholder" id="tenant-avatar-preview">${photo ? `<img src="${photo}" alt="">` : '+'}</span><input id="tenant-photo" type="file" accept="image/*" hidden></label>
       <div class="profile-form">
-        <label>${txt('Full name','Ονοματεπώνυμο')}<input id="tenant-name" maxlength="40"><small class="field-error" data-error-for="tenant-name"></small></label>
-        <div class="form-row"><label>${txt('Age','Ηλικία')}<input id="tenant-age" type="number" min="18" max="99"><small class="field-error" data-error-for="tenant-age"></small></label><label>${txt('City','Πόλη')}<select id="tenant-city">${cityOptions('Athens')}</select></label></div>
-        <label>${txt('Area','Περιοχή')}<select id="tenant-area">${areaOptions('Athens','')}</select><small class="field-error" data-error-for="tenant-area"></small></label>
-        <label>${txt('Gender','Φύλο')}<select id="tenant-gender"><option value="">${txt('Select','Επίλεξε')}</option><option value="Woman">Woman</option><option value="Man">Man</option><option value="Other">Other</option></select><small class="field-error" data-error-for="tenant-gender"></small></label>
-        <label>${txt('Monthly budget (€)','Μηνιαίος προϋπολογισμός (€)')}<input id="tenant-budget" type="number" min="100" max="3000"><small class="field-error" data-error-for="tenant-budget"></small></label>
+        <label>${txt('Full name','Ονοματεπώνυμο')}<input id="tenant-name" maxlength="40" value="${value('tenant-name')}"><small class="field-error" data-error-for="tenant-name"></small></label>
+        <div class="form-row"><label>${txt('Age','Ηλικία')}<input id="tenant-age" type="number" min="18" max="99" value="${value('tenant-age')}"><small class="field-error" data-error-for="tenant-age"></small></label><label>${txt('City','Πόλη')}<select id="tenant-city">${cityOptions(raw('tenant-city','Athens'))}</select><small class="field-error" data-error-for="tenant-city"></small></label></div>
+        <label>${txt('Area','Περιοχή')}<select id="tenant-area">${areaOptions(raw('tenant-city','Athens'), raw('tenant-area'))}</select><small class="field-error" data-error-for="tenant-area"></small></label>
+        <label>${txt('Gender','Φύλο')}<select id="tenant-gender"><option value="">${txt('Select','Επίλεξε')}</option><option value="Woman" ${value('tenant-gender') === 'Woman' ? 'selected' : ''}>Woman</option><option value="Man" ${value('tenant-gender') === 'Man' ? 'selected' : ''}>Man</option><option value="Other" ${value('tenant-gender') === 'Other' ? 'selected' : ''}>Other</option></select><small class="field-error" data-error-for="tenant-gender"></small></label>
+        <label>${txt('Monthly budget (€)','Μηνιαίος προϋπολογισμός (€)')}<input id="tenant-budget" type="number" min="100" max="3000" value="${value('tenant-budget')}"><small class="field-error" data-error-for="tenant-budget"></small></label>
         <div class="habit-grid">
-          <label>${txt('Smoking','Κάπνισμα')}<select id="tenant-smoker"><option value="">${txt('Select','Επίλεξε')}</option><option value="Smoker">Smoker</option><option value="Non-smoker">Non-smoker</option></select><small class="field-error" data-error-for="tenant-smoker"></small></label>
-          <label>${txt('Pets','Κατοικίδια')}<select id="tenant-pets"><option value="">${txt('Select','Επίλεξε')}</option><option value="Pets">Pets</option><option value="No pets">No pets</option><option value="Pet-friendly">Pet-friendly</option></select><small class="field-error" data-error-for="tenant-pets"></small></label>
-          <label>${txt('Schedule','Ρούτινα')}<select id="tenant-schedule"><option value="">${txt('Select','Επίλεξε')}</option><option value="Early bird">Early bird</option><option value="Night owl">Night owl</option></select><small class="field-error" data-error-for="tenant-schedule"></small></label>
+          <label>${txt('Smoking','Κάπνισμα')}<select id="tenant-smoker"><option value="">${txt('Select','Επίλεξε')}</option><option value="Smoker" ${value('tenant-smoker') === 'Smoker' ? 'selected' : ''}>Smoker</option><option value="Non-smoker" ${value('tenant-smoker') === 'Non-smoker' ? 'selected' : ''}>Non-smoker</option></select><small class="field-error" data-error-for="tenant-smoker"></small></label>
+          <label>${txt('Pets','Κατοικίδια')}<select id="tenant-pets"><option value="">${txt('Select','Επίλεξε')}</option><option value="Pets" ${value('tenant-pets') === 'Pets' ? 'selected' : ''}>Pets</option><option value="No pets" ${value('tenant-pets') === 'No pets' ? 'selected' : ''}>No pets</option><option value="Pet-friendly" ${value('tenant-pets') === 'Pet-friendly' ? 'selected' : ''}>Pet-friendly</option></select><small class="field-error" data-error-for="tenant-pets"></small></label>
+          <label>${txt('Schedule','Ρούτινα')}<select id="tenant-schedule"><option value="">${txt('Select','Επίλεξε')}</option><option value="Early bird" ${value('tenant-schedule') === 'Early bird' ? 'selected' : ''}>Early bird</option><option value="Night owl" ${value('tenant-schedule') === 'Night owl' ? 'selected' : ''}>Night owl</option></select><small class="field-error" data-error-for="tenant-schedule"></small></label>
         </div>
         <div class="profile-create-actions"><button class="secondary-button" id="back-to-welcome">${txt('Back','Πίσω')}</button><button class="primary-button" id="save-tenant-profile">${txt('Continue','Συνέχεια')}</button></div>
       </div>
@@ -681,16 +686,19 @@ function renderTenantProfileCreation() {
 }
 
 function renderOwnerProfileCreation() {
+  const raw = (id: string) => state.registrationDraft[id] || ''
+  const value = (id: string) => escapeHtml(raw(id))
+  const photo = state.registrationDraft.photo || ''
   return `
     ${pageHeader(txt('Create your profile','Δημιούργησε το προφίλ σου'))}
     <section class="profile-page profile-create">
-      <label class="avatar-edit create-avatar"><span class="avatar-placeholder" id="owner-avatar-preview">+</span><input id="owner-photo" type="file" accept="image/*" hidden></label>
+      <label class="avatar-edit create-avatar"><span class="avatar-placeholder" id="owner-avatar-preview">${photo ? `<img src="${photo}" alt="">` : '+'}</span><input id="owner-photo" type="file" accept="image/*" hidden></label>
       <div class="profile-form">
-        <label>${txt('Full name','Ονοματεπώνυμο')}<input id="owner-name" maxlength="40"><small class="field-error" data-error-for="owner-name"></small></label>
-        <label>Email<input id="owner-email" type="email"><small class="field-error" data-error-for="owner-email"></small></label>
-        <label>${txt('Phone number','Τηλέφωνο')}<input id="owner-phone" type="tel"><small class="field-error" data-error-for="owner-phone"></small></label>
-        <label>${txt('City','Πόλη')}<select id="owner-city-profile">${cityOptions('')}</select><small class="field-error" data-error-for="owner-city-profile"></small></label>
-        <label>${txt('Area','Περιοχή')}<select id="owner-area-profile">${areaOptions('', '')}</select><small class="field-error" data-error-for="owner-area-profile"></small></label>
+        <label>${txt('Full name','Ονοματεπώνυμο')}<input id="owner-name" maxlength="40" value="${value('owner-name')}"><small class="field-error" data-error-for="owner-name"></small></label>
+        <label>Email<input id="owner-email" type="email" value="${value('owner-email')}"><small class="field-error" data-error-for="owner-email"></small></label>
+        <label>${txt('Phone number','Τηλέφωνο')}<input id="owner-phone" type="tel" value="${value('owner-phone')}"><small class="field-error" data-error-for="owner-phone"></small></label>
+        <label>${txt('City','Πόλη')}<select id="owner-city-profile">${cityOptions(raw('owner-city-profile'))}</select><small class="field-error" data-error-for="owner-city-profile"></small></label>
+        <label>${txt('Area','Περιοχή')}<select id="owner-area-profile">${areaOptions(raw('owner-city-profile'), raw('owner-area-profile'))}</select><small class="field-error" data-error-for="owner-area-profile"></small></label>
         <div class="profile-create-actions"><button class="secondary-button" id="back-to-welcome">${txt('Back','Πίσω')}</button><button class="primary-button" id="save-owner-profile">${txt('Continue','Συνέχεια')}</button></div>
       </div>
     </section>`
@@ -699,23 +707,34 @@ function renderOwnerProfileCreation() {
 function bindLocationFields(cityId: string, areaId?: string) {
   const citySelect = document.querySelector<HTMLSelectElement>(`#${cityId}`)
   const areaSelect = areaId ? document.querySelector<HTMLSelectElement | HTMLInputElement>(`#${areaId}`) : null
+  let selectedCity = citySelect?.value || ''
+  let selectedArea = areaSelect?.value || ''
   citySelect?.addEventListener('change', () => {
     if (citySelect.value === '__manual') {
       const value = prompt(txt('Enter a city','Γράψε μια πόλη'))?.trim()
-      if (!value) { citySelect.value = ''; return }
+      if (!value) { citySelect.value = selectedCity; state.registrationDraft[cityId] = selectedCity; save(); return }
       if (getCities().some(city => normalizeSearch(city) === normalizeSearch(value))) {
         alert(txt('This city is already in the list.','Αυτή η πόλη υπάρχει ήδη στη λίστα.'))
-        citySelect.value = ''
+        citySelect.value = selectedCity
+        state.registrationDraft[cityId] = selectedCity
+        save()
         return
       }
+      selectedCity = value
       state.locations.push({ city: value, area: value })
+      state.registrationDraft[cityId] = value
+      if (areaId) state.registrationDraft[areaId] = ''
       save()
       render()
       return
     }
+    selectedCity = citySelect.value
     if (areaSelect) {
       if (areaSelect instanceof HTMLSelectElement) {
         areaSelect.innerHTML = areaOptions(citySelect.value, '')
+        selectedArea = ''
+        if (areaId) state.registrationDraft[areaId] = ''
+        save()
         bindLocationFields(cityId, areaId)
       } else {
         const datalist = document.querySelector(`#owner-area-options`)
@@ -725,25 +744,51 @@ function bindLocationFields(cityId: string, areaId?: string) {
     }
   })
   areaSelect?.addEventListener('change', () => {
-    if (areaSelect.value !== '__manual') return
+    if (areaSelect.value !== '__manual') { selectedArea = areaSelect.value; return }
     const city = citySelect?.value || ''
-    if (!city) { alert(txt('Choose a city first.','Επίλεξε πρώτα πόλη.')); areaSelect.value = ''; return }
+    if (!city) { alert(txt('Choose a city first.','Επίλεξε πρώτα πόλη.')); areaSelect.value = selectedArea; if (areaId) state.registrationDraft[areaId] = selectedArea; save(); return }
     const value = prompt(txt('Enter an area','Γράψε μια περιοχή'))?.trim()
-    if (!value) { areaSelect.value = ''; return }
+    if (!value) { areaSelect.value = selectedArea; if (areaId) state.registrationDraft[areaId] = selectedArea; save(); return }
     if (getAreas(city).some(area => normalizeSearch(area) === normalizeSearch(value))) {
       alert(txt('This area is already in the list.','Αυτή η περιοχή υπάρχει ήδη στη λίστα.'))
-      areaSelect.value = ''
+      areaSelect.value = selectedArea
+      if (areaId) state.registrationDraft[areaId] = selectedArea
+      save()
       return
     }
+    selectedArea = value
     state.locations.push({ city, area: value })
+    if (areaId) state.registrationDraft[areaId] = value
     save()
     render()
   })
 }
 
 function bindProfileCreation() {
+  const creationFields = document.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+    '.profile-create input:not([type="file"]), .profile-create select',
+  )
+  creationFields.forEach(field => {
+    const capture = () => {
+      state.registrationDraft[field.id] = field.value
+      save()
+    }
+    field.addEventListener('input', capture)
+    field.addEventListener('change', capture)
+  })
   bindLocationFields('tenant-city','tenant-area')
   bindLocationFields('owner-city-profile','owner-area-profile')
+  const clearErrors = () => {
+    document.querySelectorAll<HTMLElement>('.profile-create .field-error').forEach(error => { error.textContent = '' })
+    document.querySelectorAll<HTMLElement>('.profile-create [aria-invalid="true"]').forEach(field => field.removeAttribute('aria-invalid'))
+  }
+  const showError = (id: string, message: string) => {
+    const error = document.querySelector<HTMLElement>(`.profile-create [data-error-for="${id}"]`)
+    const field = document.querySelector<HTMLElement>(`.profile-create #${id}`)
+    if (error) error.textContent = message
+    field?.setAttribute('aria-invalid', 'true')
+  }
+  const focusFirstError = () => document.querySelector<HTMLElement>('.profile-create [aria-invalid="true"]')?.focus()
   document.querySelector('#back-to-welcome')?.addEventListener('click', () => {
     state.signedIn = false
     state.profileComplete = false
@@ -756,9 +801,10 @@ function bindProfileCreation() {
     if (!file) return
     const reader = new FileReader()
     reader.onload = () => {
-      state.profile.photo = String(reader.result)
+      state.registrationDraft.photo = String(reader.result)
+      save()
       const preview = document.querySelector('#tenant-avatar-preview')
-      if (preview) preview.innerHTML = `<img src="${state.profile.photo}" alt="">`
+      if (preview) preview.innerHTML = `<img src="${state.registrationDraft.photo}" alt="">`
     }
     reader.readAsDataURL(file)
   })
@@ -767,70 +813,76 @@ function bindProfileCreation() {
     if (!file) return
     const reader = new FileReader()
     reader.onload = () => {
-      state.profile.photo = String(reader.result)
+      state.registrationDraft.photo = String(reader.result)
+      save()
       const preview = document.querySelector('#owner-avatar-preview')
-      if (preview) preview.innerHTML = `<img src="${state.profile.photo}" alt="">`
+      if (preview) preview.innerHTML = `<img src="${state.registrationDraft.photo}" alt="">`
     }
     reader.readAsDataURL(file)
   })
   document.querySelector('#save-tenant-profile')?.addEventListener('click', () => {
-    const fields = [
-      ['tenant-name', document.querySelector<HTMLInputElement>('#tenant-name')!.value.trim()],
-      ['tenant-age', document.querySelector<HTMLInputElement>('#tenant-age')!.value],
-      ['tenant-gender', document.querySelector<HTMLSelectElement>('#tenant-gender')!.value],
-      ['tenant-budget', document.querySelector<HTMLInputElement>('#tenant-budget')!.value],
-      ['tenant-smoker', document.querySelector<HTMLSelectElement>('#tenant-smoker')!.value],
-      ['tenant-pets', document.querySelector<HTMLSelectElement>('#tenant-pets')!.value],
-      ['tenant-schedule', document.querySelector<HTMLSelectElement>('#tenant-schedule')!.value],
-    ] as [string,string][]
+    clearErrors()
+    const requiredFields = ['tenant-name','tenant-age','tenant-city','tenant-gender','tenant-budget','tenant-smoker','tenant-pets','tenant-schedule']
     let valid = true
-    fields.forEach(([id,value]) => {
-      const error = document.querySelector(`[data-error-for="${id}"]`)
-      if (error) error.textContent = value ? '' : txt('Required','Απαιτείται')
-      if (!value) valid = false
+    requiredFields.forEach(id => {
+      const field = document.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!
+      if (!field.value.trim()) {
+        showError(id, txt('Required','Απαιτείται'))
+        valid = false
+      }
     })
-    const age = Number(document.querySelector<HTMLInputElement>('#tenant-age')!.value)
-    if (age < 18) {
-      const error = document.querySelector('[data-error-for="tenant-age"]')
-      if (error) error.textContent = txt('18 or older','18 ή μεγαλύτερος')
+    const ageValue = document.querySelector<HTMLInputElement>('#tenant-age')!.value
+    const age = Number(ageValue)
+    if (ageValue && (!Number.isInteger(age) || age < 18 || age > 99)) {
+      showError('tenant-age', txt('Enter an age from 18 to 99','Η ηλικία πρέπει να είναι από 18 έως 99'))
       valid = false
     }
-    if (!valid) return
+    const budgetValue = document.querySelector<HTMLInputElement>('#tenant-budget')!.value
+    const budget = Number(budgetValue)
+    if (budgetValue && (!Number.isFinite(budget) || budget < 100 || budget > 3000)) {
+      showError('tenant-budget', txt('Enter a budget from €100 to €3,000','Ο προϋπολογισμός πρέπει να είναι από 100€ έως 3.000€'))
+      valid = false
+    }
+    if (!valid) { focusFirstError(); return }
     state.profile = {
       ...state.profile,
+      photo: state.registrationDraft.photo || '',
       name: document.querySelector<HTMLInputElement>('#tenant-name')!.value.trim(),
       age,
       city: document.querySelector<HTMLSelectElement>('#tenant-city')!.value,
       preferredArea: document.querySelector<HTMLSelectElement>('#tenant-area')?.value || '',
       gender: document.querySelector<HTMLSelectElement>('#tenant-gender')!.value as Gender,
-      budget: Number(document.querySelector<HTMLInputElement>('#tenant-budget')!.value),
+      budget,
       smoker: document.querySelector<HTMLSelectElement>('#tenant-smoker')!.value as Profile['smoker'],
       pets: document.querySelector<HTMLSelectElement>('#tenant-pets')!.value as Profile['pets'],
       schedule: document.querySelector<HTMLSelectElement>('#tenant-schedule')!.value as Profile['schedule'],
     }
     state.profileComplete = true
+    state.registrationDraft = {}
     save()
     render()
   })
   document.querySelector('#save-owner-profile')?.addEventListener('click', () => {
+    clearErrors()
     const ids = ['owner-name','owner-email','owner-phone','owner-city-profile']
     let valid = true
     ids.forEach(id => {
       const element = document.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!
-      const error = document.querySelector(`[data-error-for="${id}"]`)
       const value = element.value.trim()
-      if (error) error.textContent = value ? '' : txt('Required','Απαιτείται')
-      if (!value) valid = false
+      if (!value) {
+        showError(id, txt('Required','Απαιτείται'))
+        valid = false
+      }
     })
     const email = document.querySelector<HTMLInputElement>('#owner-email')!.value.trim()
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      const error = document.querySelector('[data-error-for="owner-email"]')
-      if (error) error.textContent = txt('Invalid email','Μη έγκυρο email')
+      showError('owner-email', txt('Enter a valid email address','Πληκτρολόγησε έγκυρη διεύθυνση email'))
       valid = false
     }
-    if (!valid) return
+    if (!valid) { focusFirstError(); return }
     state.profile = {
       ...state.profile,
+      photo: state.registrationDraft.photo || '',
       name: document.querySelector<HTMLInputElement>('#owner-name')!.value.trim(),
       email,
       phone: document.querySelector<HTMLInputElement>('#owner-phone')!.value.trim(),
@@ -838,6 +890,7 @@ function bindProfileCreation() {
       preferredArea: document.querySelector<HTMLSelectElement>('#owner-area-profile')?.value || '',
     }
     state.profileComplete = true
+    state.registrationDraft = {}
     save()
     render()
   })
@@ -868,12 +921,12 @@ function renderProfile() {
       ${state.trialUsed && !active && !trialExpired() ? `<button class="text-button end-trial-demo" id="end-trial-demo">${txt('End trial (demo)','Τέλος δοκιμής (demo)')}</button>` : ''}
       <div class="initial-avatar">${p.name ? escapeHtml(p.name[0]).toUpperCase() : 'R'}</div>
       <div class="profile-form">
-        <label>Full name<input id="profile-name" type="text" maxlength="40" value="${escapeHtml(p.name)}" placeholder="Your name"></label>
-        <div class="form-row"><label>Age<input id="profile-age" type="number" min="18" max="99" value="${p.age}"></label><label>${txt('City','Πόλη')}<select id="profile-city">${cityOptions(p.city)}</select></label></div>
+        <label>Full name<input id="profile-name" type="text" maxlength="40" value="${escapeHtml(p.name)}" placeholder="Your name"><small class="field-error" data-error-for="profile-name"></small></label>
+        <div class="form-row"><label>Age<input id="profile-age" type="number" min="18" max="99" value="${p.age}"><small class="field-error" data-error-for="profile-age"></small></label><label>${txt('City','Πόλη')}<select id="profile-city">${cityOptions(p.city)}</select></label></div>
         <div class="form-row"><label>${txt('Your gender','Το φύλο σου')}<select id="profile-gender"><option value="Man" ${p.gender === 'Man' ? 'selected' : ''}>Man</option><option value="Woman" ${p.gender === 'Woman' ? 'selected' : ''}>Woman</option><option value="Other" ${p.gender === 'Other' ? 'selected' : ''}>Other</option></select></label><label>${txt('Show me','Να μου δείξεις')}<select id="profile-show-me"><option value="Everyone" ${p.showMe === 'Everyone' ? 'selected' : ''}>Everyone</option><option value="Women" ${p.showMe === 'Women' ? 'selected' : ''}>Women</option><option value="Men" ${p.showMe === 'Men' ? 'selected' : ''}>Men</option></select></label></div>
-        <label>Monthly budget (€)<input id="profile-budget" type="number" min="100" max="3000" step="10" value="${p.budget}"></label>
+        <label>Monthly budget (€)<input id="profile-budget" type="number" min="100" max="3000" step="10" value="${p.budget}"><small class="field-error" data-error-for="profile-budget"></small></label>
         <label>${txt('Preferred home area','Προτιμώμενη περιοχή')}<select id="profile-area">${areaOptions(p.city,p.preferredArea || '')}</select></label>
-        <div class="form-row"><label>${txt('Desired bedrooms','Επιθυμητά υπνοδωμάτια')}<select id="profile-bedrooms">${[1,2,3,4].map(n => `<option ${p.desiredBedrooms === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label>${txt('Maximum rent (€)','Μέγιστο ενοίκιο (€)')}<input id="profile-max-rent" type="number" min="300" value="${p.maxRent || 800}"></label></div>
+        <div class="form-row"><label>${txt('Desired bedrooms','Επιθυμητά υπνοδωμάτια')}<select id="profile-bedrooms">${[1,2,3,4].map(n => `<option ${p.desiredBedrooms === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label>${txt('Maximum rent (€)','Μέγιστο ενοίκιο (€)')}<input id="profile-max-rent" type="number" min="300" value="${p.maxRent || 800}"><small class="field-error" data-error-for="profile-max-rent"></small></label></div>
         <label>Interests<input id="profile-interests" type="text" maxlength="100" value="${escapeHtml(p.interests)}" placeholder="Reading, cooking, hiking"></label>
         <div class="habit-grid">
           <label>Smoking<select id="profile-smoker"><option value="Smoker" ${p.smoker === 'Smoker' ? 'selected' : ''}>Smoker</option><option value="Non-smoker" ${p.smoker === 'Non-smoker' ? 'selected' : ''}>Non-smoker</option></select></label>
@@ -1276,16 +1329,43 @@ function bindTenant() {
   document.querySelectorAll('#premium-button').forEach(button => button.addEventListener('click', openPremium))
   document.querySelector('#save-profile')?.addEventListener('click', () => {
     const name = document.querySelector<HTMLInputElement>('#profile-name')!.value.trim()
-    const age = Number(document.querySelector<HTMLInputElement>('#profile-age')!.value)
-    if (!name) { alert('Please enter your name.'); return }
-    if (age < 18) { alert('You must be 18 or older.'); return }
+    const ageValue = document.querySelector<HTMLInputElement>('#profile-age')!.value
+    const age = Number(ageValue)
+    const budgetValue = document.querySelector<HTMLInputElement>('#profile-budget')!.value
+    const budget = Number(budgetValue)
+    const rentValue = document.querySelector<HTMLInputElement>('#profile-max-rent')!.value
+    const maxRent = Number(rentValue)
+    document.querySelectorAll<HTMLElement>('.profile-page .field-error').forEach(error => { error.textContent = '' })
+    document.querySelectorAll<HTMLElement>('.profile-page [aria-invalid="true"]').forEach(field => field.removeAttribute('aria-invalid'))
+    let valid = true
+    const showError = (id: string, message: string) => {
+      const field = document.querySelector<HTMLElement>(`#${id}`)
+      const error = document.querySelector<HTMLElement>(`[data-error-for="${id}"]`)
+      if (field) field.setAttribute('aria-invalid', 'true')
+      if (error) error.textContent = message
+      valid = false
+    }
+    if (!name) showError('profile-name', txt('Please enter your name.','Συμπλήρωσε το όνομά σου.'))
+    if (!ageValue || !Number.isInteger(age) || age < 18 || age > 99) {
+      showError('profile-age', txt('Enter an age from 18 to 99','Η ηλικία πρέπει να είναι από 18 έως 99'))
+    }
+    if (!budgetValue || !Number.isFinite(budget) || budget < 100 || budget > 3000) {
+      showError('profile-budget', txt('Enter a budget from €100 to €3,000','Ο προϋπολογισμός πρέπει να είναι από 100€ έως 3.000€'))
+    }
+    if (!rentValue || !Number.isFinite(maxRent) || maxRent < 300) {
+      showError('profile-max-rent', txt('Enter a maximum rent of at least €300','Το μέγιστο ενοίκιο πρέπει να είναι τουλάχιστον 300€'))
+    }
+    if (!valid) {
+      document.querySelector<HTMLElement>('.profile-page [aria-invalid="true"]')?.focus()
+      return
+    }
     state.profile = { ...state.profile, name, age, city: document.querySelector<HTMLSelectElement>('#profile-city')!.value,
       gender: document.querySelector<HTMLSelectElement>('#profile-gender')!.value as Gender,
       showMe: document.querySelector<HTMLSelectElement>('#profile-show-me')!.value as ShowMe,
       desiredBedrooms: Number(document.querySelector<HTMLSelectElement>('#profile-bedrooms')!.value),
       maxRent: Number(document.querySelector<HTMLInputElement>('#profile-max-rent')!.value),
       preferredArea: document.querySelector<HTMLInputElement>('#profile-area')!.value.trim(),
-      budget: Number(document.querySelector<HTMLInputElement>('#profile-budget')!.value),
+      budget,
       interests: document.querySelector<HTMLInputElement>('#profile-interests')!.value.trim(),
       smoker: document.querySelector<HTMLSelectElement>('#profile-smoker')!.value as Profile['smoker'],
       pets: document.querySelector<HTMLSelectElement>('#profile-pets')!.value as Profile['pets'],
