@@ -290,3 +290,45 @@ test('owner registration retains its role and fields after invalid email and ret
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('button', { name: 'Listings', exact: true })).toBeVisible()
 })
+
+test('profile pictures validate uploads, replace immediately, and persist across refresh and logout', async ({ page }) => {
+  const firstPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4o2H0HwAFUAI2mvWMawAAAABJRU5ErkJggg==', 'base64')
+  const replacementPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOQqzjxHwAEdAJeoWfKLgAAAABJRU5ErkJggg==', 'base64')
+
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.locator('#tenant-photo').setInputFiles({ name: 'not-an-image.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') })
+  await expect(page.locator('#tenant-photo-error')).toContainText('JPEG, PNG, or WebP')
+  await expect(page.locator('#tenant-avatar-preview')).toHaveText('+')
+
+  await page.locator('#tenant-photo').setInputFiles({ name: 'too-large.png', mimeType: 'image/png', buffer: Buffer.alloc(2 * 1024 * 1024 + 1) })
+  await expect(page.locator('#tenant-photo-error')).toContainText('2 MB or smaller')
+
+  await page.locator('#tenant-photo').setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: firstPng })
+  await expect(page.locator('#tenant-avatar-preview img')).toBeVisible()
+  await expect(page.locator('#tenant-photo-error')).toBeEmpty()
+  await page.locator('#tenant-name').fill('Alex Tenant')
+  await page.locator('#tenant-age').fill('21')
+  await page.locator('#tenant-gender').selectOption('Man')
+  await page.locator('#tenant-budget').fill('500')
+  await page.locator('#tenant-smoker').selectOption('Non-smoker')
+  await page.locator('#tenant-pets').selectOption('Pet-friendly')
+  await page.locator('#tenant-schedule').selectOption('Early bird')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('#profile-avatar-preview img')).toBeVisible()
+  const storedPhoto = await page.locator('#profile-avatar-preview img').getAttribute('src')
+  expect(storedPhoto).toContain('data:image/png;base64,')
+
+  await page.reload()
+  await expect(page.locator('#profile-avatar-preview img')).toBeVisible()
+  await expect(page.locator('#profile-avatar-preview img')).toHaveAttribute('src', storedPhoto!)
+
+  await page.locator('#profile-photo').setInputFiles({ name: 'replacement.png', mimeType: 'image/png', buffer: replacementPng })
+  await expect(page.locator('#profile-avatar-preview img')).toBeVisible()
+  const replacementPhoto = await page.locator('#profile-avatar-preview img').getAttribute('src')
+  expect(replacementPhoto).not.toBe(storedPhoto)
+  await expect(page.locator('#profile-photo-error')).toBeEmpty()
+
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('#tenant-avatar-preview img')).toHaveAttribute('src', replacementPhoto!)
+})

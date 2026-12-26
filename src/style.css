@@ -291,6 +291,10 @@ body { margin: 0; min-width: 320px; min-height: 100svh; }
 .signin-form input { height: 48px; border: 1px solid #dde4df; border-radius: 12px; background: white; padding: 0 12px; }
 .trial-button { height: 36px; border: 0; border-radius: 18px; background: #fff0c8; color: #8d681b; padding: 0 10px; font-size: 11px; font-weight: 800; }
 .initial-avatar { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 16px; background: #2f9b78; color: white; display: grid; place-items: center; font-family: 'Manrope'; font-size: 34px; box-shadow: 0 8px 22px rgba(47,155,120,.16); }
+.initial-avatar img { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; }
+.profile-photo-control { position: relative; cursor: pointer; }
+.profile-photo-control .edit-badge { font-family: 'DM Sans', sans-serif; font-size: 9px; }
+.photo-error { display: block; text-align: center; margin: -10px auto 12px; }
 .search-location { height: 48px; margin: 0 20px 10px; border: 1px solid #dde4df; border-radius: 14px; background: white; display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; padding: 0 8px; color: #89948e; }
 .search-location input { height: 44px; border: 0; outline: none; background: transparent; min-width: 0; }
 .search-location button { border: 0; background: transparent; color: #89948e; font-size: 18px; }
@@ -320,6 +324,10 @@ body { margin: 0; min-width: 320px; min-height: 100svh; }
 .owner-page { padding: 0 20px 20px; }
 .owner-summary { height: 76px; border-radius: 16px; background: white; display: flex; align-items: center; gap: 12px; padding: 10px; box-shadow: 0 8px 20px rgba(40,61,51,.07); }
 .owner-summary > span { width: 56px; height: 56px; border-radius: 14px; background: #e6f3ed; color: #267b60; display: grid; place-items: center; font-size: 28px; }
+.owner-summary-avatar { width: 56px; height: 56px; flex: 0 0 56px; position: relative; display: grid; place-items: center; border-radius: 14px; background: #e6f3ed; color: #267b60; font-size: 28px; cursor: pointer; }
+.owner-summary-avatar img { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; }
+.owner-summary-avatar .edit-badge { right: -9px; bottom: -3px; font-size: 8px; }
+.owner-page > .photo-error { margin: 8px auto 0; }
 .owner-summary small { color: #89948e; }
 .owner-summary h2 { margin: 2px 0; font-size: 16px; }
 .owner-form { margin-top: 12px; background: white; border-radius: 16px; padding: 14px; display: grid; gap: 10px; }

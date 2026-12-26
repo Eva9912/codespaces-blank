@@ -202,6 +202,71 @@ function save() {
   Object.entries(entries).forEach(([key, value]) => localStorage.setItem(key, JSON.stringify(value)))
 }
 
+function bindProfilePhotoUpload(inputId: string, previewId: string, errorId: string, isRegistration = false) {
+  const input = document.querySelector<HTMLInputElement>(`#${inputId}`)
+  const error = document.querySelector<HTMLElement>(`#${errorId}`)
+  const preview = document.querySelector<HTMLElement>(`#${previewId}`)
+  const maxFileSize = 2 * 1024 * 1024
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+  const invalidTypeMessage = txt('Choose a JPEG, PNG, or WebP image.','Επίλεξε εικόνα JPEG, PNG ή WebP.')
+  const tooLargeMessage = txt('Image must be 2 MB or smaller.','Η εικόνα πρέπει να είναι έως 2 MB.')
+  const readErrorMessage = txt('Could not read the image. Please try another file.','Δεν ήταν δυνατή η ανάγνωση της εικόνας. Δοκίμασε άλλο αρχείο.')
+  const saveErrorMessage = txt('Could not save the profile picture. Try a smaller image.','Δεν ήταν δυνατή η αποθήκευση της φωτογραφίας. Δοκίμασε μικρότερη εικόνα.')
+
+  input?.addEventListener('change', () => {
+    if (error) error.textContent = ''
+    const file = input.files?.[0]
+    if (!file) return
+    if (!allowedTypes.includes(file.type)) {
+      if (error) error.textContent = invalidTypeMessage
+      input.value = ''
+      return
+    }
+    if (file.size > maxFileSize) {
+      if (error) error.textContent = tooLargeMessage
+      input.value = ''
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onerror = () => {
+      if (error) error.textContent = readErrorMessage
+      input.value = ''
+    }
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        if (error) error.textContent = readErrorMessage
+        input.value = ''
+        return
+      }
+      const imageData = reader.result
+      const image = new Image()
+      image.onerror = () => {
+        if (error) error.textContent = invalidTypeMessage
+        input.value = ''
+      }
+      image.onload = () => {
+        const previousPhoto = isRegistration ? state.registrationDraft.photo : state.profile.photo
+        if (isRegistration) state.registrationDraft.photo = imageData
+        else state.profile.photo = imageData
+        try {
+          save()
+        } catch {
+          if (isRegistration) state.registrationDraft.photo = previousPhoto
+          else state.profile.photo = previousPhoto
+          if (error) error.textContent = saveErrorMessage
+          input.value = ''
+          return
+        }
+        if (preview) preview.innerHTML = `<img src="${imageData}" alt="">`
+        input.value = ''
+      }
+      image.src = imageData
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char] || char))
 }
@@ -650,7 +715,7 @@ function bindSignIn() {
     state.role = role
     state.signedIn = true
     state.profileComplete = false
-    state.profile = { ...defaultProfile }
+    state.profile = { ...defaultProfile, photo: state.profile.photo || '' }
     save()
     render()
   }
@@ -664,11 +729,12 @@ function bindSignIn() {
 function renderTenantProfileCreation() {
   const raw = (id: string, fallback = '') => state.registrationDraft[id] ?? fallback
   const value = (id: string, fallback = '') => escapeHtml(raw(id, fallback))
-  const photo = state.registrationDraft.photo || ''
+  const photo = state.registrationDraft.photo || state.profile.photo || ''
   return `
     ${pageHeader(txt('Create your profile','Δημιούργησε το προφίλ σου'))}
     <section class="profile-page profile-create">
-      <label class="avatar-edit create-avatar"><span class="avatar-placeholder" id="tenant-avatar-preview">${photo ? `<img src="${photo}" alt="">` : '+'}</span><input id="tenant-photo" type="file" accept="image/*" hidden></label>
+      <label class="avatar-edit create-avatar" aria-label="${txt('Change profile picture','Άλλαξε φωτογραφία προφίλ')}"><span class="avatar-placeholder" id="tenant-avatar-preview">${photo ? `<img src="${photo}" alt="">` : '+'}</span><input id="tenant-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+      <small class="field-error photo-error" id="tenant-photo-error" aria-live="polite"></small>
       <div class="profile-form">
         <label>${txt('Full name','Ονοματεπώνυμο')}<input id="tenant-name" maxlength="40" value="${value('tenant-name')}"><small class="field-error" data-error-for="tenant-name"></small></label>
         <div class="form-row"><label>${txt('Age','Ηλικία')}<input id="tenant-age" type="number" min="18" max="99" value="${value('tenant-age')}"><small class="field-error" data-error-for="tenant-age"></small></label><label>${txt('City','Πόλη')}<select id="tenant-city">${cityOptions(raw('tenant-city','Athens'))}</select><small class="field-error" data-error-for="tenant-city"></small></label></div>
@@ -688,11 +754,12 @@ function renderTenantProfileCreation() {
 function renderOwnerProfileCreation() {
   const raw = (id: string) => state.registrationDraft[id] || ''
   const value = (id: string) => escapeHtml(raw(id))
-  const photo = state.registrationDraft.photo || ''
+  const photo = state.registrationDraft.photo || state.profile.photo || ''
   return `
     ${pageHeader(txt('Create your profile','Δημιούργησε το προφίλ σου'))}
     <section class="profile-page profile-create">
-      <label class="avatar-edit create-avatar"><span class="avatar-placeholder" id="owner-avatar-preview">${photo ? `<img src="${photo}" alt="">` : '+'}</span><input id="owner-photo" type="file" accept="image/*" hidden></label>
+      <label class="avatar-edit create-avatar" aria-label="${txt('Change profile picture','Άλλαξε φωτογραφία προφίλ')}"><span class="avatar-placeholder" id="owner-avatar-preview">${photo ? `<img src="${photo}" alt="">` : '+'}</span><input id="owner-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+      <small class="field-error photo-error" id="owner-photo-error" aria-live="polite"></small>
       <div class="profile-form">
         <label>${txt('Full name','Ονοματεπώνυμο')}<input id="owner-name" maxlength="40" value="${value('owner-name')}"><small class="field-error" data-error-for="owner-name"></small></label>
         <label>Email<input id="owner-email" type="email" value="${value('owner-email')}"><small class="field-error" data-error-for="owner-email"></small></label>
@@ -792,34 +859,12 @@ function bindProfileCreation() {
   document.querySelector('#back-to-welcome')?.addEventListener('click', () => {
     state.signedIn = false
     state.profileComplete = false
-    state.profile = { ...defaultProfile }
+    state.profile = { ...defaultProfile, photo: state.profile.photo || '' }
     save()
     render()
   })
-  document.querySelector('#tenant-photo')?.addEventListener('change', event => {
-    const file = (event.target as HTMLInputElement).files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      state.registrationDraft.photo = String(reader.result)
-      save()
-      const preview = document.querySelector('#tenant-avatar-preview')
-      if (preview) preview.innerHTML = `<img src="${state.registrationDraft.photo}" alt="">`
-    }
-    reader.readAsDataURL(file)
-  })
-  document.querySelector('#owner-photo')?.addEventListener('change', event => {
-    const file = (event.target as HTMLInputElement).files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      state.registrationDraft.photo = String(reader.result)
-      save()
-      const preview = document.querySelector('#owner-avatar-preview')
-      if (preview) preview.innerHTML = `<img src="${state.registrationDraft.photo}" alt="">`
-    }
-    reader.readAsDataURL(file)
-  })
+  bindProfilePhotoUpload('tenant-photo','tenant-avatar-preview','tenant-photo-error',true)
+  bindProfilePhotoUpload('owner-photo','owner-avatar-preview','owner-photo-error',true)
   document.querySelector('#save-tenant-profile')?.addEventListener('click', () => {
     clearErrors()
     const requiredFields = ['tenant-name','tenant-age','tenant-city','tenant-gender','tenant-budget','tenant-smoker','tenant-pets','tenant-schedule']
@@ -846,7 +891,7 @@ function bindProfileCreation() {
     if (!valid) { focusFirstError(); return }
     state.profile = {
       ...state.profile,
-      photo: state.registrationDraft.photo || '',
+      photo: state.registrationDraft.photo || state.profile.photo || '',
       name: document.querySelector<HTMLInputElement>('#tenant-name')!.value.trim(),
       age,
       city: document.querySelector<HTMLSelectElement>('#tenant-city')!.value,
@@ -882,7 +927,7 @@ function bindProfileCreation() {
     if (!valid) { focusFirstError(); return }
     state.profile = {
       ...state.profile,
-      photo: state.registrationDraft.photo || '',
+      photo: state.registrationDraft.photo || state.profile.photo || '',
       name: document.querySelector<HTMLInputElement>('#owner-name')!.value.trim(),
       email,
       phone: document.querySelector<HTMLInputElement>('#owner-phone')!.value.trim(),
@@ -919,7 +964,12 @@ function renderProfile() {
     <section class="profile-page">
       <div class="profile-subscription"><div><strong>${trialStatus}</strong>${state.trialUsed && !active && !trialExpired() ? `<small>${txt('All paid features unlocked','Όλες οι επιλογές είναι ανοικτές')}</small>` : ''}</div><button class="trial-button" id="profile-subscribe">${active ? txt('Subscribed','Εγγραφήθηκε') : txt('Subscribe','Εγγραφή')}</button></div>
       ${state.trialUsed && !active && !trialExpired() ? `<button class="text-button end-trial-demo" id="end-trial-demo">${txt('End trial (demo)','Τέλος δοκιμής (demo)')}</button>` : ''}
-      <div class="initial-avatar">${p.name ? escapeHtml(p.name[0]).toUpperCase() : 'R'}</div>
+      <label class="initial-avatar profile-photo-control" aria-label="${txt('Change profile picture','Άλλαξε φωτογραφία προφίλ')}">
+        <span id="profile-avatar-preview">${p.photo ? `<img src="${p.photo}" alt="">` : (p.name ? escapeHtml(p.name[0]).toUpperCase() : 'R')}</span>
+        <input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <span class="edit-badge">${txt('Change photo','Αλλαγή φωτογραφίας')}</span>
+      </label>
+      <small class="field-error photo-error" id="profile-photo-error" aria-live="polite"></small>
       <div class="profile-form">
         <label>Full name<input id="profile-name" type="text" maxlength="40" value="${escapeHtml(p.name)}" placeholder="Your name"><small class="field-error" data-error-for="profile-name"></small></label>
         <div class="form-row"><label>Age<input id="profile-age" type="number" min="18" max="99" value="${p.age}"><small class="field-error" data-error-for="profile-age"></small></label><label>${txt('City','Πόλη')}<select id="profile-city">${cityOptions(p.city)}</select></label></div>
@@ -1304,6 +1354,7 @@ function openDeposit(home: Home) {
 function bindTenant() {
   bindLanguageButtons()
   bindLocationFields('profile-city','profile-area')
+  bindProfilePhotoUpload('profile-photo','profile-avatar-preview','profile-photo-error')
   document.querySelector('#profile-subscribe')?.addEventListener('click', openPremium)
   document.querySelector('#end-trial-demo')?.addEventListener('click', () => {
     state.trialEndedDemo = true
@@ -1312,7 +1363,7 @@ function bindTenant() {
   })
   document.querySelector('#logout-button')?.addEventListener('click', () => {
     state.signedIn = false
-    state.profile = { ...defaultProfile }
+    state.profile = { ...defaultProfile, photo: state.profile.photo || '' }
     state.liked = []
     state.passed = []
     state.matches = []
@@ -1652,7 +1703,15 @@ function renderOwnerProfile() {
   return `
     ${pageHeader(txt('Home owner profile','Προφίλ ιδιοκτήτη'), `<button class="logout-button" id="owner-logout">${txt('Log out','Έξοδος')}</button>`)}
     <section class="owner-page">
-      <div class="owner-summary"><span>⌂</span><div><small>${txt('Home owner','Ιδιοκτήτης σπιτιού')}</small><h2>${escapeHtml(state.profile.name || txt('Property owner','Ιδιοκτήτης'))}</h2></div></div>
+      <div class="owner-summary">
+        <label class="owner-summary-avatar" aria-label="${txt('Change profile picture','Άλλαξε φωτογραφία προφίλ')}">
+          <span id="owner-profile-photo-preview">${state.profile.photo ? `<img src="${state.profile.photo}" alt="">` : '⌂'}</span>
+          <input id="owner-profile-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <span class="edit-badge">${txt('Change photo','Αλλαγή φωτογραφίας')}</span>
+        </label>
+        <div><small>${txt('Home owner','Ιδιοκτήτης σπιτιού')}</small><h2>${escapeHtml(state.profile.name || txt('Property owner','Ιδιοκτήτης'))}</h2></div>
+      </div>
+      <small class="field-error photo-error" id="owner-profile-photo-error" aria-live="polite"></small>
       ${state.trialUsed && !state.ownerPremium && !trialExpired() ? `<button class="text-button end-trial-demo" id="owner-end-trial-demo">${txt('End trial (demo)','Τέλος δοκιμής (demo)')}</button>` : ''}
       <form class="owner-form" id="owner-profile-form">
         <h3>${txt('Profile details','Στοιχεία προφίλ')}</h3>
@@ -1698,6 +1757,7 @@ function bindOwner() {
   bindLanguageButtons()
   bindLocationFields('owner-profile-city','owner-profile-area')
   bindLocationFields('owner-city','owner-area')
+  bindProfilePhotoUpload('owner-profile-photo','owner-profile-photo-preview','owner-profile-photo-error')
   document.querySelector('#owner-end-trial-demo')?.addEventListener('click', () => {
     state.trialEndedDemo = true
     save()
