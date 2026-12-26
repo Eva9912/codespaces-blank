@@ -9,7 +9,37 @@ type Bill = { id: string; name: string; amount: number }
 type Cleaning = { turn: 'you' | 'match'; task: string; due: string }
 type ChatMessage = { text: string; sender: 'me' | 'them' | 'tenant' | 'owner'; senderName?: string }
 type Chore = { id: number; title: string; assignee: 'me' | 'roommate'; days: string[]; done: boolean }
-type RoommateChoice = { personId: number; status: 'waiting' | 'accepted' | 'declined'; initiator: 'me' | 'roommate' }
+type RoommateStatus = 'waiting' | 'accepted' | 'declined' | 'cancelled'
+type RoommateRequest = {
+  id: string
+  personId: number
+  status: RoommateStatus
+  initiator: DemoPerson
+  requesterId: DemoPerson
+  recipientId: DemoPerson
+  requesterName: string
+  recipientName: string
+  createdAt: number
+}
+type LegacyRoommateChoice = {
+  personId: number
+  status: 'waiting' | 'accepted' | 'declined'
+  initiator: DemoPerson
+  requestId?: string
+  requesterName?: string
+  recipientName?: string
+}
+type MatchNotification = {
+  id: string
+  requestId: string
+  userId: DemoPerson
+  kind: 'request' | 'accepted' | 'declined'
+  counterpartName: string
+  requesterName: string
+  recipientName: string
+  status: RoommateStatus
+  createdAt: number
+}
 type Profile = {
   photo?: string
   name: string
@@ -144,7 +174,8 @@ const state = {
   chats: load<Record<number, ChatMessage[]>>('roomie-chats', {}),
   ownerChats: load<Record<number, ChatMessage[]>>('roomie-owner-chats', {}),
   ownerChatSamples: true,
-  roommateChoice: load<RoommateChoice | null>('roomie-roommate-choice', null),
+  roommateRequests: loadRoommateRequests(),
+  notifications: load<MatchNotification[]>('roomie-match-notifications', []),
   chores: load<Chore[]>('roomie-chores', []),
   homeAgreement: load<Record<string, number | null>>('roomie-home-agreement', { me: null, roommate: null }),
   depositPaidBy: load<string[]>('roomie-deposit-paid-by', []),
@@ -178,6 +209,27 @@ function load<T>(key: string, fallback: T): T {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback } catch { return fallback }
 }
 
+function loadRoommateRequests(): RoommateRequest[] {
+  const requestsKey = 'roomie-roommate-requests'
+  if (localStorage.getItem(requestsKey) !== null) return load<RoommateRequest[]>(requestsKey, [])
+  const legacy = load<LegacyRoommateChoice | null>('roomie-roommate-choice', null)
+  if (!legacy) return []
+  const requesterId = legacy.initiator
+  const person = people.find(item => item.id === legacy.personId)
+  const profileName = load<Profile>('roomie-profile', { ...defaultProfile }).name || 'You'
+  return [{
+    id: legacy.requestId || `legacy-${legacy.initiator}-${legacy.personId}`,
+    personId: legacy.personId,
+    status: legacy.status,
+    initiator: requesterId,
+    requesterId,
+    recipientId: requesterId === 'me' ? 'roommate' : 'me',
+    requesterName: legacy.requesterName || (requesterId === 'me' ? profileName : person?.name || 'Roommate'),
+    recipientName: legacy.recipientName || (requesterId === 'me' ? person?.name || 'Roommate' : profileName),
+    createdAt: Date.now(),
+  }]
+}
+
 function save() {
   const entries: Record<string, unknown> = {
     'roomie-signed-in': state.signedIn, 'roomie-role': state.role, 'roomie-language': state.language, 'roomie-profile': state.profile,
@@ -194,7 +246,8 @@ function save() {
     'roomie-custom-homes': state.customHomes, 'roomie-tenant-rented': state.tenantRented,
     'roomie-owner-rented': state.ownerRented, 'roomie-deposit-paid': state.depositPaid,
     'roomie-locations': state.locations, 'roomie-payment-history': state.paymentHistory,
-    'roomie-owner-chats': state.ownerChats, 'roomie-roommate-choice': state.roommateChoice,
+    'roomie-owner-chats': state.ownerChats, 'roomie-roommate-requests': state.roommateRequests,
+    'roomie-match-notifications': state.notifications,
     'roomie-chores': state.chores, 'roomie-home-agreement': state.homeAgreement,
     'roomie-deposit-paid-by': state.depositPaidBy, 'roomie-demo-person': state.demoPerson,
     'roomie-shared-deposit': state.sharedDeposit,
@@ -250,9 +303,11 @@ function bindProfilePhotoUpload(inputId: string, previewId: string, errorId: str
         if (isRegistration) state.registrationDraft.photo = imageData
         else state.profile.photo = imageData
         try {
-          save()
+          const storageKey = isRegistration ? 'roomie-registration-draft' : 'roomie-profile'
+          const storedValue = isRegistration ? state.registrationDraft : state.profile
+          localStorage.setItem(storageKey, JSON.stringify(storedValue))
         } catch {
-          if (isRegistration) state.registrationDraft.photo = previousPhoto
+          if (isRegistration) state.registrationDraft.photo = previousPhoto || ''
           else state.profile.photo = previousPhoto
           if (error) error.textContent = saveErrorMessage
           input.value = ''
@@ -610,6 +665,42 @@ function nextPerson() {
     }
     return true
   })
+}
+
+function recordRoommateNotification(
+  request: RoommateRequest,
+  userId: DemoPerson,
+  kind: MatchNotification['kind'],
+  counterpartName: string,
+) {
+  state.notifications = state.notifications.map(notification =>
+    notification.requestId === request.id ? { ...notification, status: request.status } : notification,
+  )
+  const id = `${request.id}:${userId}:${kind}`
+  if (state.notifications.some(notification => notification.id === id)) return
+  state.notifications.push({
+    id,
+    requestId: request.id,
+    userId,
+    kind,
+    counterpartName,
+    requesterName: request.requesterName,
+    recipientName: request.recipientName,
+    status: request.status,
+    createdAt: Date.now(),
+  })
+}
+
+function roommateRequestForPerson(personId: number) {
+  return state.roommateRequests
+    .filter(request => request.personId === personId)
+    .sort((left, right) => right.createdAt - left.createdAt)[0]
+}
+
+function hasAcceptedRoommateRequest() {
+  return state.roommateRequests.some(request =>
+    request.status === 'accepted' && (request.requesterId === state.demoPerson || request.recipientId === state.demoPerson),
+  )
 }
 
 function navIcon(name: string) {
@@ -1033,25 +1124,52 @@ function renderDiscover() {
 
 function renderMatches() {
   const matches = people.filter(person => state.matches.includes(person.id))
-  const choice = state.roommateChoice
+  const notifications = state.notifications
+    .filter(notification => notification.userId === state.demoPerson)
+    .sort((left, right) => right.createdAt - left.createdAt)
+  const notificationCards = notifications.map(notification => {
+    const message = notification.kind === 'request'
+      ? txt('You have received a new roommate request!','Έλαβες νέο αίτημα συγκατοίκησης!')
+      : notification.kind === 'accepted'
+        ? txt('Your roommate request has been accepted!','Το αίτημα συγκατοίκησής σου έγινε αποδεκτό!')
+        : txt('Your roommate request has been declined.','Το αίτημα συγκατοίκησής σου απορρίφθηκε.')
+    const status = notification.status === 'waiting'
+      ? txt('Pending','Σε αναμονή')
+      : notification.status === 'accepted'
+        ? txt('Accepted','Έγινε αποδεκτό')
+        : notification.status === 'cancelled'
+          ? txt('Cancelled','Ακυρώθηκε')
+          : txt('Rejected','Απορρίφθηκε')
+    return `<div class="notification-card match-notification" role="status" data-notification-id="${escapeHtml(notification.id)}"><b>♥</b><div><strong>${message}</strong><span>${txt('Request','Αίτημα')}: ${escapeHtml(notification.requesterName)} ↔ ${escapeHtml(notification.recipientName)}</span><span>${txt('Status','Κατάσταση')}: ${status}</span></div></div>`
+  }).join('')
+  const matchCards = matches.length ? matches.map(person => {
+    const choice = roommateRequestForPerson(person.id)
+    let requestControls = ''
+    if (choice?.status === 'waiting') {
+      requestControls = choice.initiator === state.demoPerson
+        ? `<div class="roommate-status"><span>${txt(`Waiting for ${choice.recipientName} to respond`,`Περιμένουμε απάντηση από ${choice.recipientName}`)}</span><button class="secondary-button" data-cancel-roommate="${escapeHtml(choice.id)}">${txt('Cancel','Ακύρωση')}</button></div>`
+        : `<div class="roommate-status"><span>${txt(`${choice.requesterName} sent you a roommate request`,`Η/ο ${choice.requesterName} σου έστειλε αίτημα συγκατοίκησης`)}</span><div class="roommate-actions"><button class="primary-button" data-accept-roommate="${escapeHtml(choice.id)}">${txt('Accept','Αποδοχή')}</button><button class="secondary-button" data-decline-roommate="${escapeHtml(choice.id)}">${txt('Reject','Απόρριψη')}</button></div></div>`
+    } else if (choice?.status === 'accepted') {
+      requestControls = `<div class="roommate-status success">${txt('You are now roommates!','Είστε πλέον συγκάτοικοι!')}</div>`
+    } else if (choice?.status === 'declined') {
+      requestControls = `<div class="roommate-status"><span>${txt('Roommate request rejected','Το αίτημα συγκατοίκησης απορρίφθηκε')}</span><button class="secondary-button choose-roommate-button" data-choose-roommate="${person.id}">${txt('Send a new request','Στείλε νέο αίτημα')}</button></div>`
+    } else if (choice?.status === 'cancelled') {
+      requestControls = `<div class="roommate-status"><span>${txt('Roommate request cancelled','Το αίτημα συγκατοίκησης ακυρώθηκε')}</span><button class="secondary-button choose-roommate-button" data-choose-roommate="${person.id}">${txt('Send a new request','Στείλε νέο αίτημα')}</button></div>`
+    } else {
+      requestControls = `<button class="secondary-button choose-roommate-button" data-choose-roommate="${person.id}">${txt('Choose as my roommate','Διάλεξε για συγκάτοικο')}</button>`
+    }
+    return `<article class="match-row-card"><button class="match-row" data-chat="${person.id}"><span class="match-initial">${escapeHtml(person.name[0])}</span><div><h3>${escapeHtml(person.name)}</h3><p>${escapeHtml(locationLabel(person.city))} · €${formatNumber(person.budget)}/${txt('month','μήνα')}</p></div><span class="chat-arrow">›</span></button>${requestControls}</article>`
+  }).join('') : `<div class="empty-state"><div class="empty-icon">♡</div><h2>No matches yet</h2><p>Like roommates who fit your profile.</p><button class="primary-button" id="go-discover">Discover roommates</button></div>`
   return `
     ${pageHeader(txt('Matches','Τα match μου'), `<span class="count-badge">${matches.length}</span>`)}
-    ${matches.length ? `<section class="matches-list">${matches.map(person =>
-      `<article class="match-row-card"><button class="match-row" data-chat="${person.id}"><span class="match-initial">${escapeHtml(person.name[0])}</span><div><h3>${escapeHtml(person.name)}</h3><p>${escapeHtml(locationLabel(person.city))} · €${formatNumber(person.budget)}/${txt('month','μήνα')}</p></div><span class="chat-arrow">›</span></button>${choice?.personId === person.id ? (
-        choice.status === 'waiting'
-          ? `<div class="roommate-status"><span>${choice.initiator === state.demoPerson ? txt(`Waiting for ${person.name} to accept`,`Περιμένουμε να αποδεχτεί η/ο ${person.name}`) : txt(`${state.profile.name || 'Alex'} chose you as a roommate`,`Η/ο ${state.profile.name || 'Alex'} σε διάλεξε για συγκάτοικο`)}</span>${choice.initiator === state.demoPerson ? `<button class="secondary-button" data-cancel-roommate="${person.id}">${txt('Cancel','Ακύρωση')}</button>` : `<div class="roommate-actions"><button class="primary-button" data-accept-roommate="${person.id}">${txt('Accept','Αποδοχή')}</button><button class="secondary-button" data-decline-roommate="${person.id}">${txt('Decline','Απόρριψη')}</button></div>`}</div>`
-          : choice.status === 'accepted'
-            ? `<div class="roommate-status success">${txt('You are now roommates!','Είστε πλέον συγκάτοικοι!')}</div>`
-            : ''
-      ) : choice ? '' : `<button class="secondary-button choose-roommate-button" data-choose-roommate="${person.id}">${txt('Choose as my roommate','Διάλεξε για συγκάτοικο')}</button>`}</article>`
-    ).join('')}</section>` : `<section class="empty-state"><div class="empty-icon">♡</div><h2>No matches yet</h2><p>Like roommates who fit your profile.</p><button class="primary-button" id="go-discover">Discover roommates</button></section>`}`
+    <section class="matches-list">${notificationCards}${matchCards}</section>`
 }
 
 function renderHomes() {
   const city = document.querySelector<HTMLSelectElement>('#city-filter')?.value || 'All'
   const maxPrice = Number(document.querySelector<HTMLInputElement>('#price-filter')?.value || 1000)
   const filtered = allHomes().filter(home => (city === 'All' || home.city === city) && home.rent <= maxPrice)
-  const roommateAccepted = state.roommateChoice?.status === 'accepted'
+  const roommateAccepted = hasAcceptedRoommateRequest()
   return `
     ${pageHeader('Homes', `<button class="trial-button" id="premium-button">${trialDaysLeft()}d trial</button>`)}
     <section class="homes-page">
@@ -1069,8 +1187,8 @@ function renderMyHome() {
   if (!paidFeaturesUnlocked(true)) {
     return `${pageHeader('My Home')}<section class="empty-state"><div class="empty-icon">★</div><h2>Unlock My Home</h2><p>Your trial has ended. Subscribe for €3.99/month to access the shared dashboard.</p><button class="primary-button" id="premium-button">Subscribe €3.99/month</button></section>`
   }
-  if (state.roommateChoice?.status !== 'accepted' || !state.chosenHome || state.matches.length === 0) {
-    return `${pageHeader('My Home')}<section class="empty-state my-home-empty"><div class="empty-icon">⌂</div><h2>${state.roommateChoice?.status === 'accepted' ? txt('Choose a home together','Επιλέξτε ένα σπίτι μαζί') : txt('Your shared page starts here','Η κοινή σας σελίδα ξεκινά εδώ')}</h2><p>${txt('Match with a roommate and choose a home together.','Βρες συγκάτοικο και επιλέξτε σπίτι μαζί.')}</p><button class="primary-button" id="go-homes">${txt('Browse homes','Περιήγηση σε σπίτια')}</button></section>`
+  if (!hasAcceptedRoommateRequest() || !state.chosenHome || state.matches.length === 0) {
+    return `${pageHeader('My Home')}<section class="empty-state my-home-empty"><div class="empty-icon">⌂</div><h2>${hasAcceptedRoommateRequest() ? txt('Choose a home together','Επιλέξτε ένα σπίτι μαζί') : txt('Your shared page starts here','Η κοινή σας σελίδα ξεκινά εδώ')}</h2><p>${txt('Match with a roommate and choose a home together.','Βρες συγκάτοικο και επιλέξτε σπίτι μαζί.')}</p><button class="primary-button" id="go-homes">${txt('Browse homes','Περιήγηση σε σπίτια')}</button></section>`
   }
   const home = allHomes().find(item => item.id === state.chosenHome)!
   const match = people.find(person => state.matches.includes(person.id))!
@@ -1331,7 +1449,7 @@ function openOwnerChat(home: Home) {
 }
 
 function openDeposit(home: Home) {
-  if (state.roommateChoice?.status !== 'accepted') return
+  if (!hasAcceptedRoommateRequest()) return
   if (state.homeAgreement.me !== state.homeAgreement.roommate || state.homeAgreement.me !== home.id) {
     alert(txt('Both roommates must choose the same home first.','Πρέπει να επιλέξετε και οι δύο το ίδιο σπίτι πρώτα.'))
     return
@@ -1471,7 +1589,24 @@ function bindTenant() {
     if (!person) return
     openModal(`<div class="modal"><h2>${txt(`Choose ${person.name} as your roommate?`,`Να διαλέξεις τον/την ${person.name} ως συγκάτοικο;`)}</h2><p>${txt('Your choice will be sent for acceptance.','Η επιλογή σου θα σταλεί για αποδοχή.')}</p><button class="primary-button" id="confirm-roommate-choice">${txt('Confirm','Επιβεβαίωση')}</button><button class="text-button" id="cancel-roommate-choice">${txt('Cancel','Ακύρωση')}</button></div>`)
     document.querySelector('#confirm-roommate-choice')?.addEventListener('click', () => {
-      state.roommateChoice = { personId, status: 'waiting', initiator: state.demoPerson }
+      const currentRequest = roommateRequestForPerson(personId)
+      if (currentRequest?.status === 'waiting' || currentRequest?.status === 'accepted') return
+      const requesterName = state.demoPerson === 'me' ? state.profile.name || 'You' : person.name
+      const recipientName = state.demoPerson === 'me' ? person.name : state.profile.name || 'You'
+      const requesterId = state.demoPerson
+      const request: RoommateRequest = {
+        id: crypto.randomUUID(),
+        personId,
+        status: 'waiting',
+        initiator: requesterId,
+        requesterId,
+        recipientId: requesterId === 'me' ? 'roommate' : 'me',
+        requesterName,
+        recipientName,
+        createdAt: Date.now(),
+      }
+      state.roommateRequests.push(request)
+      recordRoommateNotification(request, request.recipientId, 'request', requesterName)
       save()
       document.querySelector('.modal-backdrop')?.remove()
       render()
@@ -1479,19 +1614,31 @@ function bindTenant() {
     document.querySelector('#cancel-roommate-choice')?.addEventListener('click', () => document.querySelector('.modal-backdrop')?.remove())
   }))
   document.querySelectorAll<HTMLElement>('[data-cancel-roommate]').forEach(button => button.addEventListener('click', () => {
-    state.roommateChoice = null
+    const request = state.roommateRequests.find(item => item.id === button.dataset.cancelRoommate)
+    if (!request || request.status !== 'waiting' || request.requesterId !== state.demoPerson) return
+    request.status = 'cancelled'
+    state.notifications = state.notifications.map(notification =>
+      notification.requestId === request.id ? { ...notification, status: request.status } : notification,
+    )
     save()
     render()
   }))
   document.querySelectorAll<HTMLElement>('[data-accept-roommate]').forEach(button => button.addEventListener('click', () => {
-    if (!state.roommateChoice) return
-    state.roommateChoice.status = 'accepted'
+    const request = state.roommateRequests.find(item => item.id === button.dataset.acceptRoommate)
+    if (!request || request.status !== 'waiting' || request.recipientId !== state.demoPerson) return
+    request.status = 'accepted'
+    const responderName = state.demoPerson === 'me' ? state.profile.name || 'You' : request.recipientName
+    recordRoommateNotification(request, request.requesterId, 'accepted', responderName)
     save()
     openModal(`<div class="modal"><div class="empty-icon">✓</div><h2>${txt('You are now roommates!','Είστε πλέον συγκάτοικοι!')}</h2><button class="primary-button" id="roommate-done">OK</button></div>`)
     document.querySelector('#roommate-done')?.addEventListener('click', () => { document.querySelector('.modal-backdrop')?.remove(); render() })
   }))
   document.querySelectorAll<HTMLElement>('[data-decline-roommate]').forEach(button => button.addEventListener('click', () => {
-    state.roommateChoice = { ...state.roommateChoice!, status: 'declined' }
+    const request = state.roommateRequests.find(item => item.id === button.dataset.declineRoommate)
+    if (!request || request.status !== 'waiting' || request.recipientId !== state.demoPerson) return
+    request.status = 'declined'
+    const responderName = state.demoPerson === 'me' ? state.profile.name || 'You' : request.recipientName
+    recordRoommateNotification(request, request.requesterId, 'declined', responderName)
     save()
     render()
   }))
@@ -1501,7 +1648,7 @@ function bindTenant() {
     const id = Number(button.dataset.save); state.savedHomes = state.savedHomes.includes(id) ? state.savedHomes.filter(item => item !== id) : [...state.savedHomes,id]; save(); render()
   }))
   document.querySelectorAll<HTMLElement>('[data-choose]').forEach(button => button.addEventListener('click', () => {
-    if (state.roommateChoice?.status !== 'accepted') return
+    if (!hasAcceptedRoommateRequest()) return
     const id = Number(button.dataset.choose)
     const key = state.demoPerson === 'roommate' ? 'roommate' : 'me'
     state.homeAgreement[key] = id

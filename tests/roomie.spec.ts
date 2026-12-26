@@ -84,6 +84,7 @@ test('tenant sign-in and core tenant navigation work', async ({ page }) => {
 })
 
 test('owner sign-in and listing flow work', async ({ page }) => {
+  const ownerPhoto = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4o2H0HwAFUAI2mvWMawAAAABJRU5ErkJggg==', 'base64')
   await page.getByText('Home owners', { exact: true }).click()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('Create your profile')).toBeVisible()
@@ -91,8 +92,13 @@ test('owner sign-in and listing flow work', async ({ page }) => {
   await page.getByLabel('Email').fill('owner@example.com')
   await page.getByLabel('Phone number').fill('6910000000')
   await page.getByLabel('City').selectOption('Athens')
+  await page.locator('#owner-photo').setInputFiles({ name: 'owner.png', mimeType: 'image/png', buffer: ownerPhoto })
+  await expect(page.locator('#owner-avatar-preview img')).toBeVisible()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('Home owner profile')).toBeVisible()
+  await expect(page.locator('#owner-profile-photo-preview img')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('#owner-profile-photo-preview img')).toBeVisible()
   await page.locator('#subscription-banner').click()
   await page.getByRole('button', { name: 'Start free trial', exact: true }).click()
 
@@ -331,4 +337,135 @@ test('profile pictures validate uploads, replace immediately, and persist across
   await page.getByRole('button', { name: 'Log out' }).click()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.locator('#tenant-avatar-preview img')).toHaveAttribute('src', replacementPhoto!)
+})
+
+test('roommate request notifications are private, persistent, and deduplicated when accepted', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('roomie-signed-in', JSON.stringify(true))
+    localStorage.setItem('roomie-profile-complete', JSON.stringify(true))
+    localStorage.setItem('roomie-role', JSON.stringify('tenant'))
+    localStorage.setItem('roomie-profile', JSON.stringify({
+      name: 'Alex', age: 24, city: 'Athens', budget: 450, interests: '',
+      gender: 'Man', showMe: 'Everyone', smoker: 'Non-smoker',
+      pets: 'Pet-friendly', schedule: 'Early bird', cleanliness: 4
+    }))
+    localStorage.setItem('roomie-matches', JSON.stringify([1]))
+    localStorage.setItem('roomie-demo-person', JSON.stringify('me'))
+    localStorage.setItem('roomie-roommate-choice', JSON.stringify(null))
+    localStorage.setItem('roomie-match-notifications', JSON.stringify([]))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await expect(page.locator('.match-notification')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Choose as my roommate' }).click()
+  await page.locator('#confirm-roommate-choice').evaluate(button => {
+    ;(button as HTMLButtonElement).click()
+    ;(button as HTMLButtonElement).click()
+  })
+  await expect(page.locator('.roommate-status')).toContainText('Waiting')
+
+  await page.locator('#demo-switch').click()
+  await expect(page.locator('.match-notification')).toHaveCount(1)
+  await expect(page.locator('.match-notification')).toContainText('You have received a new roommate request!')
+  await expect(page.locator('.match-notification')).toContainText('Alex')
+  await expect(page.locator('.match-notification')).toContainText('Elena')
+  await expect(page.locator('.match-notification')).toContainText('Pending')
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await expect(page.locator('.match-notification')).toHaveCount(1)
+
+  await page.getByRole('button', { name: 'Accept', exact: true }).click()
+  await page.getByRole('button', { name: 'OK' }).click()
+  await expect(page.locator('.match-notification')).toContainText('Accepted')
+  await page.locator('#demo-switch').click()
+  await expect(page.locator('.match-notification')).toHaveCount(1)
+  await expect(page.locator('.match-notification')).toContainText('Your roommate request has been accepted!')
+  await expect(page.locator('.match-notification')).toContainText('Elena')
+  await expect(page.locator('.match-notification')).toContainText('Accepted')
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await expect(page.locator('.match-notification')).toHaveCount(1)
+})
+
+test('roommate request rejection notifies only the requester', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('roomie-signed-in', JSON.stringify(true))
+    localStorage.setItem('roomie-profile-complete', JSON.stringify(true))
+    localStorage.setItem('roomie-role', JSON.stringify('tenant'))
+    localStorage.setItem('roomie-profile', JSON.stringify({
+      name: 'Alex', age: 24, city: 'Athens', budget: 450, interests: '',
+      gender: 'Man', showMe: 'Everyone', smoker: 'Non-smoker',
+      pets: 'Pet-friendly', schedule: 'Early bird', cleanliness: 4
+    }))
+    localStorage.setItem('roomie-matches', JSON.stringify([1]))
+    localStorage.setItem('roomie-demo-person', JSON.stringify('me'))
+    localStorage.setItem('roomie-roommate-choice', JSON.stringify(null))
+    localStorage.setItem('roomie-match-notifications', JSON.stringify([]))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await page.getByRole('button', { name: 'Choose as my roommate' }).click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await page.locator('#demo-switch').click()
+  await expect(page.locator('.match-notification')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Decline', exact: true }).click()
+  await expect(page.locator('.match-notification')).toContainText('Declined')
+  await page.locator('#demo-switch').click()
+  await expect(page.locator('.match-notification')).toHaveCount(1)
+  await expect(page.locator('.match-notification')).toContainText('Your roommate request has been declined.')
+  await expect(page.locator('.match-notification')).toContainText('Elena')
+  await expect(page.locator('.match-notification')).toContainText('Declined')
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await expect(page.locator('.match-notification')).toHaveCount(1)
+})
+
+test('accepting and rejecting roommate requests changes only the selected request', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('roomie-signed-in', JSON.stringify(true))
+    localStorage.setItem('roomie-profile-complete', JSON.stringify(true))
+    localStorage.setItem('roomie-role', JSON.stringify('tenant'))
+    localStorage.setItem('roomie-profile', JSON.stringify({
+      name: 'Alex', age: 24, city: 'Athens', budget: 450, interests: '',
+      gender: 'Man', showMe: 'Everyone', smoker: 'Non-smoker',
+      pets: 'Pet-friendly', schedule: 'Early bird', cleanliness: 4
+    }))
+    localStorage.setItem('roomie-matches', JSON.stringify([1, 2, 5]))
+    localStorage.setItem('roomie-demo-person', JSON.stringify('me'))
+    localStorage.setItem('roomie-roommate-requests', JSON.stringify([]))
+    localStorage.setItem('roomie-match-notifications', JSON.stringify([]))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+
+  for (const index of [0, 1, 2]) {
+    await page.locator('.match-row-card').nth(index).getByRole('button', { name: 'Choose as my roommate' }).click()
+    await page.getByRole('button', { name: 'Confirm' }).click()
+  }
+  await expect(page.locator('.match-row-card')).toHaveCount(3)
+
+  await page.locator('#demo-switch').click()
+  await expect(page.locator('.match-notification')).toHaveCount(3)
+  await page.locator('.match-row-card').nth(0).getByRole('button', { name: 'Accept', exact: true }).click()
+  await page.getByRole('button', { name: 'OK' }).click()
+  await expect(page.locator('.match-row-card').nth(1)).toContainText('Accept')
+  await page.locator('.match-row-card').nth(1).getByRole('button', { name: 'Reject', exact: true }).click()
+
+  const statuses = await page.evaluate(() => {
+    const requests = JSON.parse(localStorage.getItem('roomie-roommate-requests') || '[]')
+    return requests.map((request: { personId: number; status: string }) => [request.personId, request.status])
+  })
+  expect(statuses).toEqual([[1, 'accepted'], [2, 'declined'], [5, 'waiting']])
+  await expect(page.locator('.match-row-card').nth(2)).toContainText('Accept')
+  await expect(page.locator('.match-row-card').nth(2)).toContainText('Reject')
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Matches' }).click()
+  await expect(page.locator('.match-row-card')).toHaveCount(3)
+  await expect(page.locator('.match-notification')).toHaveCount(3)
+  const persistedStatuses = await page.evaluate(() => {
+    const requests = JSON.parse(localStorage.getItem('roomie-roommate-requests') || '[]')
+    return requests.map((request: { personId: number; status: string }) => [request.personId, request.status])
+  })
+  expect(persistedStatuses).toEqual([[1, 'accepted'], [2, 'declined'], [5, 'waiting']])
 })
