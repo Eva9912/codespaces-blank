@@ -62,6 +62,29 @@ type Profile = {
   cleanliness: number
 }
 type Person = Omit<Profile, 'showMe' | 'email' | 'phone' | 'desiredBedrooms' | 'maxRent' | 'preferredArea'> & { id: number; likesBack: boolean }
+const HOME_AMENITIES = [
+  'Wi-Fi', 'Heating', 'Air conditioning', 'Washing machine', 'Furnished', 'Equipped kitchen',
+  'Balcony', 'Elevator', 'Parking', 'Storage space', 'Pets allowed', 'Wheelchair accessibility',
+] as const
+type HomeAmenity = typeof HOME_AMENITIES[number]
+const homeAmenityGroups: { name: 'Basic amenities' | 'Additional amenities'; items: readonly HomeAmenity[] }[] = [
+  { name: 'Basic amenities', items: HOME_AMENITIES.slice(0, 6) },
+  { name: 'Additional amenities', items: HOME_AMENITIES.slice(6) },
+]
+const homeAmenityGreekLabels: Record<HomeAmenity, string> = {
+  'Wi-Fi': 'Wi-Fi',
+  Heating: 'Θέρμανση',
+  'Air conditioning': 'Κλιματισμός',
+  'Washing machine': 'Πλυντήριο ρούχων',
+  Furnished: 'Επιπλωμένο',
+  'Equipped kitchen': 'Εξοπλισμένη κουζίνα',
+  Balcony: 'Μπαλκόνι',
+  Elevator: 'Ανελκυστήρας',
+  Parking: 'Χώρος στάθμευσης',
+  'Storage space': 'Αποθηκευτικός χώρος',
+  'Pets allowed': 'Επιτρέπονται κατοικίδια',
+  'Wheelchair accessibility': 'Προσβασιμότητα με αναπηρικό αμαξίδιο',
+}
 type Home = {
   id: number
   area: string
@@ -75,6 +98,7 @@ type Home = {
   rented?: boolean
   createdAt?: number
   commissionCharged?: boolean
+  amenities?: HomeAmenity[]
 }
 
 type LocationItem = { city: string; area: string }
@@ -169,6 +193,7 @@ const state = {
   passed: load<number[]>('roomie-passed', []),
   matches: load<number[]>('roomie-matches', []),
   savedHomes: load<number[]>('roomie-saved-homes', []),
+  homeAmenityFilters: [] as HomeAmenity[],
   chosenHome: load<number | null>('roomie-chosen-home', null),
   tenantPremium: load<boolean>('roomie-tenant-premium', false),
   ownerPremium: load<boolean>('roomie-owner-premium', false),
@@ -623,6 +648,34 @@ function subscriptionBanner() {
 }
 
 function allHomes() { return [...sampleHomes, ...state.customHomes] }
+
+function homeAmenityLabel(amenity: HomeAmenity) {
+  return txt(amenity, homeAmenityGreekLabels[amenity])
+}
+
+function isHomeAmenity(value: string): value is HomeAmenity {
+  return (HOME_AMENITIES as readonly string[]).includes(value)
+}
+
+function selectedHomeAmenities(home: Home): HomeAmenity[] {
+  const saved: unknown = home.amenities
+  if (!Array.isArray(saved)) return []
+  return [...new Set(saved.filter((amenity): amenity is HomeAmenity =>
+    typeof amenity === 'string' && isHomeAmenity(amenity),
+  ))]
+}
+
+function renderHomeAmenityCheckboxes(selected: readonly HomeAmenity[], name: string, filter = false) {
+  const selectedSet = new Set(selected)
+  return `<div class="amenity-groups">${homeAmenityGroups.map(group => `
+    <fieldset class="amenity-group">
+      <legend>${group.name === 'Basic amenities' ? txt('Basic amenities','Βασικές παροχές') : txt('Additional amenities','Πρόσθετες παροχές')}</legend>
+      <div class="amenity-options">${group.items.map(amenity =>
+        `<label class="amenity-option"><input type="checkbox" name="${name}" value="${amenity}" ${selectedSet.has(amenity) ? 'checked' : ''} ${filter ? `data-home-amenity-filter="${amenity}"` : ''}><span>${homeAmenityLabel(amenity)}</span></label>`
+      ).join('')}</div>
+    </fieldset>
+  `).join('')}</div>`
+}
 
 function trialDaysLeft() {
   if (!state.trialUsed) return 7
@@ -1275,13 +1328,18 @@ function renderMatches() {
 function renderHomes() {
   const city = document.querySelector<HTMLSelectElement>('#city-filter')?.value || 'All'
   const maxPrice = Number(document.querySelector<HTMLInputElement>('#price-filter')?.value || 1000)
-  const filtered = allHomes().filter(home => (city === 'All' || home.city === city) && home.rent <= maxPrice)
+  const filtered = allHomes().filter(home => {
+    if ((city !== 'All' && home.city !== city) || home.rent > maxPrice) return false
+    const amenities = selectedHomeAmenities(home)
+    return state.homeAmenityFilters.every(amenity => amenities.includes(amenity))
+  })
   const roommateAccepted = hasAcceptedRoommateRequest()
   return `
     ${pageHeader('Homes', `<button class="trial-button" id="premium-button">${trialDaysLeft()}d trial</button>`)}
     <section class="homes-page">
       ${!roommateAccepted ? `<div class="notice">${txt('Choose and accept a roommate before selecting a home or paying a deposit.','Διάλεξε και αποδέξου έναν συγκάτοικο πριν επιλέξεις σπίτι ή πληρώσεις προκαταβολή.')}</div>` : ''}
       <div class="filter-bar"><label>${txt('City','Πόλη')}<select id="city-filter"><option value="All" ${city === 'All' ? 'selected' : ''}>All</option><option value="Athens" ${city === 'Athens' ? 'selected' : ''}>Athens</option><option value="Thessaloniki" ${city === 'Thessaloniki' ? 'selected' : ''}>Thessaloniki</option></select></label><label>${txt('Up to €','Έως €')}<input id="price-filter" type="range" min="500" max="1000" step="50" value="${maxPrice}"><small id="price-value">${formatNumber(maxPrice)}</small></label></div>
+      ${renderHomeAmenityCheckboxes(state.homeAmenityFilters, 'home-amenity-filter', true)}
       <div class="home-list">${filtered.map(home => {
         const saved = state.savedHomes.includes(home.id)
         const chosen = state.chosenHome === home.id
@@ -1440,7 +1498,11 @@ function openModal(html: string) {
 }
 
 function openHomeDetails(home: Home) {
-  openModal(`<div class="modal listing-detail-modal"><button class="modal-close" id="modal-close">×</button><img src="${escapeHtml(home.photo)}" alt="${escapeHtml(locationLabel(home.area))}"><h2>${escapeHtml(locationLabel(home.area))}</h2><p>${escapeHtml(locationLabel(home.city))} · ${home.bedrooms} ${txt('bedrooms','υπνοδωμάτια')} · ${txt('Listed by','Αγγελία από')} ${escapeHtml(home.owner)}</p><div class="listing-detail-rent"><strong>€${formatNumber(home.rent)}${txt('/month','/ μήνα')}</strong><span>${txt('Deposit','Εγγύηση')} €${formatNumber(home.deposit)}</span></div>${home.rented ? `<b class="rented-label">${txt('Rented','Ενοικιάστηκε')}</b>` : ''}</div>`)
+  const amenities = selectedHomeAmenities(home)
+  const amenitiesSection = amenities.length
+    ? `<section class="listing-amenities"><h3>${txt('Amenities','Παροχές')}</h3><div class="listing-amenity-list">${amenities.map(amenity => `<span>${homeAmenityLabel(amenity)}</span>`).join('')}</div></section>`
+    : ''
+  openModal(`<div class="modal listing-detail-modal"><button class="modal-close" id="modal-close">×</button><img src="${escapeHtml(home.photo)}" alt="${escapeHtml(locationLabel(home.area))}"><h2>${escapeHtml(locationLabel(home.area))}</h2><p>${escapeHtml(locationLabel(home.city))} · ${home.bedrooms} ${txt('bedrooms','υπνοδωμάτια')} · ${txt('Listed by','Αγγελία από')} ${escapeHtml(home.owner)}</p><div class="listing-detail-rent"><strong>€${formatNumber(home.rent)}${txt('/month','/ μήνα')}</strong><span>${txt('Deposit','Εγγύηση')} €${formatNumber(home.deposit)}</span></div>${amenitiesSection}${home.rented ? `<b class="rented-label">${txt('Rented','Ενοικιάστηκε')}</b>` : ''}</div>`)
 }
 
 function openMarkRented(home: Home) {
@@ -1764,6 +1826,14 @@ function bindTenant() {
   }))
   document.querySelector('#city-filter')?.addEventListener('change', render)
   document.querySelector('#price-filter')?.addEventListener('change', render)
+  document.querySelectorAll<HTMLInputElement>('[data-home-amenity-filter]').forEach(input => input.addEventListener('change', () => {
+    const amenity = input.value
+    if (!isHomeAmenity(amenity)) return
+    state.homeAmenityFilters = input.checked
+      ? [...new Set([...state.homeAmenityFilters, amenity])]
+      : state.homeAmenityFilters.filter(item => item !== amenity)
+    render()
+  }))
   document.querySelectorAll<HTMLElement>('[data-save]').forEach(button => button.addEventListener('click', () => {
     const id = Number(button.dataset.save)
     const wasSaved = state.savedHomes.includes(id)
@@ -2003,6 +2073,7 @@ function renderOwnerProfile() {
         <div class="form-row"><label>${txt('City','Πόλη')}<select id="owner-city">${cityOptions(editing?.city || state.profile.city || 'Athens')}</select></label><label>${txt('Area / neighbourhood','Περιοχή')}<input id="owner-area" list="owner-area-options" required value="${editing ? escapeHtml(editing.area) : ''}" placeholder="${txt('e.g. Ampelokipi','πχ. Αμπελόκηποι')}"><datalist id="owner-area-options"></datalist></label></div>
         <label>${txt('Bedrooms','Υπνοδωμάτια')}<select id="owner-bedrooms">${[1,2,3,4].map(n => `<option ${editing?.bedrooms === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <div class="form-row"><label>${txt('Monthly rent (€)','Μηνιαίο ενοίκιο (€)')}<input id="owner-rent" type="number" min="300" value="${editing?.rent || ''}" required></label><label>${txt('Deposit (€)','Εγγύηση (€)')}<input id="owner-deposit" type="text" inputmode="decimal" value="${editing?.deposit ?? ''}" required></label></div>
+        ${renderHomeAmenityCheckboxes(editing ? selectedHomeAmenities(editing) : [], 'owner-amenities')}
         ${editing ? `<button class="text-button" type="button" id="cancel-home-edit">${txt('Cancel edit','Ακύρωση')}</button>` : ''}
         <button class="primary-button" type="submit">${editing ? txt('Save home','Αποθήκευση σπιτιού') : txt('Add home','Προσθήκη σπιτιού')}</button>
       </form>
@@ -2087,6 +2158,11 @@ function bindOwner() {
     const area = document.querySelector<HTMLInputElement>('#owner-area')!.value.trim()
     if (!area) { alert(txt('Please enter an area.','Γράψε μια περιοχή.')); return }
     const city = document.querySelector<HTMLSelectElement>('#owner-city')!.value
+    const amenities = [...new Set(
+      Array.from(document.querySelectorAll<HTMLInputElement>('#owner-form input[name="owner-amenities"]:checked'))
+        .map(input => input.value)
+        .filter((amenity): amenity is HomeAmenity => isHomeAmenity(amenity)),
+    )]
     const depositAmount = parseAmount(document.querySelector<HTMLInputElement>('#owner-deposit')!.value)
     if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
       alert(txt('Enter a deposit greater than 0.','Πληκτρολόγησε εγγύηση μεγαλύτερη από 0.'))
@@ -2100,7 +2176,7 @@ function bindOwner() {
       rent: Number(document.querySelector<HTMLInputElement>('#owner-rent')!.value),
       deposit: depositAmount,
       owner: state.profile.name || 'Property owner',
-      photo: sampleHomes[4].photo, custom: true, createdAt: Date.now() }
+      photo: sampleHomes[4].photo, custom: true, createdAt: Date.now(), amenities }
     if (state.editingHomeId) {
       home.id = state.editingHomeId
       state.customHomes = state.customHomes.map(item => item.id === home.id ? home : item)

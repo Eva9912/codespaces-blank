@@ -148,8 +148,70 @@ test('owner sign-in and listing flow work', async ({ page }) => {
   await page.getByLabel('Area / neighbourhood').fill('Ampelokipi')
   await page.getByLabel('Monthly rent (€)').fill('700')
   await page.getByLabel('Deposit (€)').fill('700')
+  await page.getByLabel('Wi-Fi').check()
+  await page.getByLabel('Balcony').check()
   await page.getByRole('button', { name: 'Add home' }).click()
   await expect(page.getByRole('article').getByText('Ampelokipi')).toBeVisible()
+
+  const savedAmenities = async () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('roomie-custom-homes') || '[]')[0].amenities,
+  )
+  expect(await savedAmenities()).toEqual(['Wi-Fi', 'Balcony'])
+
+  await page.getByRole('button', { name: 'Edit home' }).click()
+  await expect(page.getByLabel('Wi-Fi')).toBeChecked()
+  await expect(page.getByLabel('Balcony')).toBeChecked()
+  await page.getByLabel('Balcony').uncheck()
+  await page.getByLabel('Parking').check()
+  await page.getByRole('button', { name: 'Save home' }).click()
+  expect(await savedAmenities()).toEqual(['Wi-Fi', 'Parking'])
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Listings', exact: true }).click()
+  const editedListing = page.locator('.owner-home-card').filter({ hasText: 'Ampelokipi' })
+  await editedListing.locator('[data-owner-home]').click()
+  const detailAmenities = page.locator('.listing-amenity-list')
+  await expect(detailAmenities).toContainText('Wi-Fi')
+  await expect(detailAmenities).toContainText('Parking')
+  await expect(detailAmenities).not.toContainText('Balcony')
+})
+
+test('home amenity filters combine with city and price filters', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('roomie-signed-in', JSON.stringify(true))
+    localStorage.setItem('roomie-profile-complete', JSON.stringify(true))
+    localStorage.setItem('roomie-role', JSON.stringify('tenant'))
+    localStorage.setItem('roomie-profile', JSON.stringify({
+      name: 'Alex', age: 24, city: 'Athens', budget: 450, interests: '',
+      gender: 'Man', showMe: 'Everyone', smoker: 'Non-smoker',
+      pets: 'Pet-friendly', schedule: 'Early bird', cleanliness: 4
+    }))
+    localStorage.setItem('roomie-custom-homes', JSON.stringify([
+      { id: 101, area: 'Pangrati', city: 'Athens', bedrooms: 2, rent: 700, deposit: 700, owner: 'Owner', photo: '', amenities: ['Wi-Fi', 'Parking'] },
+      { id: 102, area: 'Exarcheia', city: 'Athens', bedrooms: 2, rent: 900, deposit: 900, owner: 'Owner', photo: '', amenities: ['Wi-Fi', 'Parking'] },
+      { id: 103, area: 'Kypseli', city: 'Athens', bedrooms: 2, rent: 700, deposit: 700, owner: 'Owner', photo: '', amenities: ['Wi-Fi'] },
+      { id: 104, area: 'Centre', city: 'Thessaloniki', bedrooms: 2, rent: 700, deposit: 700, owner: 'Owner', photo: '', amenities: ['Wi-Fi', 'Parking'] }
+    ]))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Homes' }).click()
+
+  await page.locator('[data-home-amenity-filter="Wi-Fi"]').check()
+  await page.locator('[data-home-amenity-filter="Parking"]').check()
+  await expect(page.locator('.home-card')).toHaveCount(3)
+
+  await page.locator('#city-filter').selectOption('Athens')
+  await expect(page.locator('.home-card')).toHaveCount(2)
+  await page.locator('#price-filter').evaluate(input => {
+    const range = input as HTMLInputElement
+    range.value = '750'
+    range.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.locator('.home-card')).toHaveCount(1)
+  await expect(page.locator('.home-card')).toContainText('Pangrati')
+
+  await page.locator('[data-home-amenity-filter="Parking"]').uncheck()
+  await expect(page.locator('.home-card')).toHaveCount(2)
 })
 
 test('all sample profiles respond to the tick and Greek switch works', async ({ page }) => {
