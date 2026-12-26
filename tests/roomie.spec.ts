@@ -3,8 +3,50 @@ import { test, expect } from '@playwright/test'
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('http://127.0.0.1:5173/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
   await page.reload()
+  await page.getByRole('button', { name: 'Close introduction' }).click()
+})
+
+test('first visit shows full-screen intro slides with a close button', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('roomie-onboarding-dismissed', JSON.stringify(true))
+    sessionStorage.removeItem('roomie-onboarding-dismissed')
+  })
+  await page.reload()
+
+  const intro = page.getByRole('dialog', { name: 'Roomie introduction' })
+  await expect(intro).toBeVisible()
+  await expect(page.locator('#onboarding-image')).toHaveJSProperty('naturalWidth', 1080)
+  await expect(page.locator('#onboarding-image')).toHaveCSS('object-fit', 'cover')
+  const imageBounds = await page.locator('#onboarding-image').boundingBox()
+  const bounds = await intro.boundingBox()
+  expect(imageBounds?.width).toBe(bounds?.width)
+  expect(imageBounds?.height).toBe(bounds?.height)
+  expect(bounds?.width).toBe(390)
+  expect(bounds?.height).toBe(844)
+
+  await page.setViewportSize({ width: 1280, height: 844 })
+  const appBounds = await page.locator('#app').boundingBox()
+  const desktopIntroBounds = await intro.boundingBox()
+  expect(desktopIntroBounds?.width).toBe(appBounds?.width)
+  expect(desktopIntroBounds?.height).toBe(appBounds?.height)
+
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.locator('#onboarding-image')).toHaveAttribute('src', '/images/roomie-home-guide.jfif')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByRole('button', { name: 'Get started' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close introduction' }).click()
+  await expect(intro).toBeHidden()
+  await expect(page.getByText('Welcome to Roomie')).toBeVisible()
+  await expect(page.locator('#onboarding-screen')).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem('roomie-onboarding-dismissed'))).toBe('true')
+
+  await page.reload()
+  await expect(page.locator('#onboarding-screen')).toHaveCount(0)
 })
 
 test('tenant sign-in and core tenant navigation work', async ({ page }) => {
@@ -449,14 +491,22 @@ test('accepting and rejecting roommate requests changes only the selected reques
   await expect(page.locator('.match-notification')).toHaveCount(3)
   await page.locator('.match-row-card').nth(0).getByRole('button', { name: 'Accept', exact: true }).click()
   await page.getByRole('button', { name: 'OK' }).click()
+  await expect(page.locator('.match-row-card').nth(1)).toContainText('already have an accepted roommate')
+  await expect(page.locator('.match-row-card').nth(1).getByRole('button', { name: 'Accept', exact: true })).toBeDisabled()
   await expect(page.locator('.match-row-card').nth(1)).toContainText('Accept')
   await page.locator('.match-row-card').nth(1).getByRole('button', { name: 'Reject', exact: true }).click()
 
   const statuses = await page.evaluate(() => {
     const requests = JSON.parse(localStorage.getItem('roomie-roommate-requests') || '[]')
-    return requests.map((request: { personId: number; status: string }) => [request.personId, request.status])
+    return {
+      statuses: requests.map((request: { personId: number; status: string }) => [request.personId, request.status]),
+      acceptedCount: requests.filter((request: { status: string }) => request.status === 'accepted').length
+    }
   })
-  expect(statuses).toEqual([[1, 'accepted'], [2, 'declined'], [5, 'waiting']])
+  expect(statuses).toEqual({
+    statuses: [[1, 'accepted'], [2, 'declined'], [5, 'waiting']],
+    acceptedCount: 1
+  })
   await expect(page.locator('.match-row-card').nth(2)).toContainText('Accept')
   await expect(page.locator('.match-row-card').nth(2)).toContainText('Reject')
 

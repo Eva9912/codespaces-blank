@@ -154,6 +154,8 @@ const sampleHomes: Home[] = [
 
 const state = {
   signedIn: load<boolean>('roomie-signed-in', false),
+  onboardingDismissed: sessionStorage.getItem('roomie-onboarding-dismissed') === 'true',
+  onboardingSlide: 0,
   profileComplete: load<boolean>('roomie-profile-complete', false),
   role: load<Role>('roomie-role', 'tenant'),
   planChoice: load<'trial' | 'tenant-monthly' | 'owner-monthly' | null>('roomie-plan-choice', null),
@@ -234,7 +236,8 @@ function loadRoommateRequests(): RoommateRequest[] {
 
 function save() {
   const entries: Record<string, unknown> = {
-    'roomie-signed-in': state.signedIn, 'roomie-role': state.role, 'roomie-language': state.language, 'roomie-profile': state.profile,
+    'roomie-signed-in': state.signedIn, 'roomie-role': state.role,
+    'roomie-language': state.language, 'roomie-profile': state.profile,
     'roomie-registration-draft': state.registrationDraft,
     'roomie-profile-complete': state.profileComplete, 'roomie-show-me': state.showMe,
     'roomie-plan-choice': state.planChoice,
@@ -699,9 +702,10 @@ function roommateRequestForPerson(personId: number) {
     .sort((left, right) => right.createdAt - left.createdAt)[0]
 }
 
-function hasAcceptedRoommateRequest() {
+function hasAcceptedRoommateRequest(excludingRequestId?: string) {
   return state.roommateRequests.some(request =>
-    request.status === 'accepted' && (request.requesterId === state.demoPerson || request.recipientId === state.demoPerson),
+    request.id !== excludingRequestId && request.status === 'accepted' &&
+    (request.requesterId === state.demoPerson || request.recipientId === state.demoPerson),
   )
 }
 
@@ -812,6 +816,7 @@ function pageHeader(title: string, action = '') {
 }
 
 function renderSignIn() {
+  const slides = onboardingSlides()
   return `
     <section class="signin-page">
       ${languageToggle()}
@@ -825,12 +830,52 @@ function renderSignIn() {
       <form class="signin-form" id="signin-form">
         <button class="primary-button" id="continue-button" type="button">${txt('Continue','Συνέχεια')}</button>
       </form>
-    </section>`
+    </section>
+    ${state.onboardingDismissed ? '' : renderOnboardingIntro(slides)}`
+}
+
+function onboardingSlides() {
+  return [
+    { src: '/images/roomie-match-guide.jfif', alt: txt('Roommate matching guide','Οδηγός εύρεσης συγκατοίκου') },
+    { src: '/images/roomie-home-guide.jfif', alt: txt('Shared home guide','Οδηγός κοινής κατοικίας') },
+    { src: '/images/roomie-search-guide.jfif', alt: txt('Home search guide','Οδηγός αναζήτησης σπιτιού') },
+  ]
+}
+
+function renderOnboardingIntro(slides: ReturnType<typeof onboardingSlides>) {
+  const currentSlide = slides[state.onboardingSlide] || slides[0]
+  return `<section class="onboarding-screen" id="onboarding-screen" role="dialog" aria-modal="true" aria-label="${txt('Roomie introduction','Παρουσίαση του Roomie')}">
+    <img id="onboarding-image" src="${currentSlide.src}" alt="${currentSlide.alt}">
+    <button class="onboarding-close" id="close-onboarding" type="button" aria-label="${txt('Close introduction','Κλείσιμο παρουσίασης')}">×</button>
+    <div class="onboarding-footer">
+      <button class="onboarding-arrow" id="onboarding-previous" type="button" aria-label="${txt('Previous slide','Προηγούμενη εικόνα')}">‹</button>
+      <div class="onboarding-dots">${slides.map((_, index) =>
+        `<button type="button" class="onboarding-dot ${index === state.onboardingSlide ? 'active' : ''}" data-onboarding-slide="${index}" aria-label="${txt('Show slide','Εμφάνιση εικόνας')} ${index + 1}" ${index === state.onboardingSlide ? 'aria-current="true"' : ''}></button>`
+      ).join('')}</div>
+      <button class="onboarding-next" id="onboarding-next" type="button">${state.onboardingSlide === slides.length - 1 ? txt('Get started','Ξεκίνα') : txt('Next','Επόμενο')}</button>
+    </div>
+  </section>`
 }
 
 function bindSignIn() {
   let role: Role = state.role
   bindLanguageButtons()
+  const slides = onboardingSlides()
+  const intro = document.querySelector<HTMLElement>('#onboarding-screen')
+  const closeIntro = () => {
+    sessionStorage.setItem('roomie-onboarding-dismissed', 'true')
+    state.onboardingDismissed = true
+    intro?.remove()
+  }
+  document.querySelector('#close-onboarding')?.addEventListener('click', closeIntro)
+  document.querySelector('#onboarding-previous')?.addEventListener('click', () => updateOnboardingSlide(state.onboardingSlide - 1, slides))
+  document.querySelector('#onboarding-next')?.addEventListener('click', () => {
+    if (state.onboardingSlide === slides.length - 1) closeIntro()
+    else updateOnboardingSlide(state.onboardingSlide + 1, slides)
+  })
+  document.querySelectorAll<HTMLElement>('[data-onboarding-slide]').forEach(button => button.addEventListener('click', () => {
+    updateOnboardingSlide(Number(button.dataset.onboardingSlide), slides)
+  }))
   document.querySelectorAll<HTMLElement>('[data-role]').forEach(card => card.addEventListener('click', () => {
     document.querySelectorAll('[data-role]').forEach(item => item.classList.remove('selected'))
     card.classList.add('selected')
@@ -850,6 +895,24 @@ function bindSignIn() {
     event.preventDefault()
     continueSignIn()
   })
+}
+
+function updateOnboardingSlide(index: number, slides: ReturnType<typeof onboardingSlides>) {
+  state.onboardingSlide = (index + slides.length) % slides.length
+  const slide = slides[state.onboardingSlide]
+  const image = document.querySelector<HTMLImageElement>('#onboarding-image')
+  if (image) {
+    image.src = slide.src
+    image.alt = slide.alt
+  }
+  document.querySelectorAll<HTMLElement>('[data-onboarding-slide]').forEach((button, buttonIndex) => {
+    const active = buttonIndex === state.onboardingSlide
+    button.classList.toggle('active', active)
+    if (active) button.setAttribute('aria-current', 'true')
+    else button.removeAttribute('aria-current')
+  })
+  const next = document.querySelector<HTMLButtonElement>('#onboarding-next')
+  if (next) next.textContent = state.onboardingSlide === slides.length - 1 ? txt('Get started','Ξεκίνα') : txt('Next','Επόμενο')
 }
 
 function renderTenantProfileCreation() {
@@ -1187,11 +1250,12 @@ function renderMatches() {
   }).join('')
   const matchCards = matches.length ? matches.map(person => {
     const choice = roommateRequestForPerson(person.id)
+    const alreadyHasRoommate = choice ? hasAcceptedRoommateRequest(choice.id) : false
     let requestControls = ''
     if (choice?.status === 'waiting') {
       requestControls = choice.initiator === state.demoPerson
         ? `<div class="roommate-status"><span>${txt(`Waiting for ${choice.recipientName} to respond`,`Περιμένουμε απάντηση από ${choice.recipientName}`)}</span><button class="secondary-button" data-cancel-roommate="${escapeHtml(choice.id)}">${txt('Cancel','Ακύρωση')}</button></div>`
-        : `<div class="roommate-status"><span>${txt(`${choice.requesterName} sent you a roommate request`,`Η/ο ${choice.requesterName} σου έστειλε αίτημα συγκατοίκησης`)}</span><div class="roommate-actions"><button class="primary-button" data-accept-roommate="${escapeHtml(choice.id)}">${txt('Accept','Αποδοχή')}</button><button class="secondary-button" data-decline-roommate="${escapeHtml(choice.id)}">${txt('Reject','Απόρριψη')}</button></div></div>`
+        : `<div class="roommate-status"><span>${alreadyHasRoommate ? txt('You already have an accepted roommate. You cannot accept another request.','Έχεις ήδη αποδεχτεί έναν συγκάτοικο. Δεν μπορείς να αποδεχτείς άλλο αίτημα.') : txt(`${choice.requesterName} sent you a roommate request`,`Η/ο ${choice.requesterName} σου έστειλε αίτημα συγκατοίκησης`)}</span><div class="roommate-actions"><button class="primary-button" data-accept-roommate="${escapeHtml(choice.id)}" ${alreadyHasRoommate ? 'disabled' : ''}>${txt('Accept','Αποδοχή')}</button><button class="secondary-button" data-decline-roommate="${escapeHtml(choice.id)}">${txt('Reject','Απόρριψη')}</button></div></div>`
     } else if (choice?.status === 'accepted') {
       requestControls = `<div class="roommate-status success">${txt('You are now roommates!','Είστε πλέον συγκάτοικοι!')}</div>`
     } else if (choice?.status === 'declined') {
@@ -1677,6 +1741,11 @@ function bindTenant() {
   document.querySelectorAll<HTMLElement>('[data-accept-roommate]').forEach(button => button.addEventListener('click', () => {
     const request = state.roommateRequests.find(item => item.id === button.dataset.acceptRoommate)
     if (!request || request.status !== 'waiting' || request.recipientId !== state.demoPerson) return
+    if (hasAcceptedRoommateRequest(request.id)) {
+      alert(txt('You already have an accepted roommate. You cannot accept another request.','Έχεις ήδη αποδεχτεί έναν συγκάτοικο. Δεν μπορείς να αποδεχτείς άλλο αίτημα.'))
+      render()
+      return
+    }
     request.status = 'accepted'
     const responderName = state.demoPerson === 'me' ? state.profile.name || 'You' : request.recipientName
     recordRoommateNotification(request, request.requesterId, 'accepted', responderName)
